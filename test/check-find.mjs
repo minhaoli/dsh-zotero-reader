@@ -198,10 +198,53 @@ check('不污染跳转历史（不调 gotoPage / pushHop）',
   !/gotoPage\(/.test(findCode) && !/pushHop\(/.test(findCode))
 
 /* ---------------- 9. 硬守卫：不得引入原生 Selection 写入 API ---------------- */
+/**
+ * 唯一的受控豁免：`zr:select-instrumentation:start/end` 之间是**诊断埋点**，
+ * 它把这三个入口包起来观察调用栈，方法体内除 `orig.apply(...)` 原样转交外
+ * 没有别的副作用，从不主动写选区。豁免只对这一小段生效，标记外任何位置
+ * 出现这三个 API 仍然判失败 —— 那条真防线（正文零写入）不动。
+ *
+ * 防后门的三条断言：标记必须成对存在、全局至多一处、且标记区里必须能看见
+ * 还原逻辑，证明它是「包装 + 还原」而不是换个地方裸调。
+ */
+const MARK_START = 'zr:select-instrumentation:start'
+const MARK_END = 'zr:select-instrumentation:end'
+const startCount = (clientSrc.match(new RegExp(MARK_START, 'g')) || []).length
+const endCount = (clientSrc.match(new RegExp(MARK_END, 'g')) || []).length
+check('埋点标记成对存在（start/end 各一处以上）', startCount > 0 && startCount === endCount,
+  `start=${startCount} end=${endCount}`)
+check('埋点标记全局至多一处（不能到处开括号豁免全文）', startCount <= 1,
+  `start=${startCount}`)
+
+/** 把标记区整段剔除，剩下的才是「要守的正文」。 */
+const stripInstrumentation = (src) => {
+  let out = src
+  for (;;) {
+    const i = out.indexOf(MARK_START)
+    const j = out.indexOf(MARK_END)
+    if (i < 0 || j < 0 || j < i) return out
+    out = out.slice(0, i) + out.slice(j + MARK_END.length)
+  }
+}
+const guardSrc = stripInstrumentation(clientSrc)
+check('剔除埋点后正文确实变短（说明标记区被真正排除）',
+  guardSrc.length < clientSrc.length, `before=${clientSrc.length} after=${guardSrc.length}`)
+
+/** 标记区自身内容，用于验证它是「包装 + 还原」。 */
+const instrStart = clientSrc.indexOf(MARK_START)
+const instrEnd = clientSrc.indexOf(MARK_END)
+const instrCode = instrStart >= 0 && instrEnd > instrStart
+  ? clientSrc.slice(instrStart, instrEnd)
+  : ''
+check('埋点区包含还原逻辑（disarm/saved 原样恢复）',
+  /disarm/.test(instrCode) && /saved/.test(instrCode) && /orig/.test(instrCode))
+check('埋点区从不主动调用这些 API（只做包装转交）',
+  /orig\.apply\(/.test(instrCode) && !/\.selectAllChildren\(|\.addRange\(|\.execCommand\(/.test(instrCode))
+
 const banned = ['addRange', 'selectAllChildren', 'execCommand']
 for (const api of banned) {
-  const hits = (clientSrc.match(new RegExp(`\\b${api}\\b`, 'g')) || []).length
-  check(`client.js 没有 ${api}（硬守卫）`, hits === 0, `hits=${hits}`)
+  const hits = (guardSrc.match(new RegExp(`\\b${api}\\b`, 'g')) || []).length
+  check(`client.js 没有 ${api}（硬守卫，埋点区除外）`, hits === 0, `hits=${hits}`)
 }
 check('查找实现里没有 getSelection / setBaseAndExtent',
   !/getSelection|setBaseAndExtent/.test(findCode))
