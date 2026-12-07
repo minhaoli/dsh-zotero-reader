@@ -35,5 +35,11 @@
     "needConfig": "Configure this in settings first",
     "close": "Close",
     "clearHighlight": "Clear highlight"
+  },
+  "config": {
+    "catalogLoading": "Reading the provider/model catalog (one reasoning probe per model)…",
+    "catalogFailures": "These providers failed to list their models:",
+    "effortFallbackNote": "This model publishes no reasoning levels; the names below are generic and may be rejected upstream.",
+    "effortUnsupportedNote": "The configured “{{effort}}” is not among the levels this model publishes; upstream may reject it."
   }
 }

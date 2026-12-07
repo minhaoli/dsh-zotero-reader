@@ -194,7 +194,7 @@ window.__ModuleLoader__.load({
       saving: '保存中…',
       dataDirLabel: '数据目录',
       refresh: '刷新',
-      configHint: '在 DSH 侧栏「插件」→ dsh-zotero-reader 的组合包页里直接配置（描述下方）',
+      configHint: '在 DSH 左侧栏「Zotero 伴读」菜单页里直接配置',
       searchNoResult: '没有匹配的文献',
       translatingFailed: '翻译失败',
       selectionFailed: '翻译失败',
@@ -231,6 +231,10 @@ window.__ModuleLoader__.load({
       configSubtitle: '数据目录、MinerU 解析与各功能的默认模型；保存后随插件重载生效。',
       cfgModels: '模型覆盖',
       cfgModelsHint: '三项都留空表示跟随会话当前模型；只覆盖填写的项。服务商下拉只列当前 Host 上已配置（能列出模型）的服务商，其余可直接手输。',
+      catalogLoading: '正在读取服务商/模型目录（每个模型查询一次推理档位）…',
+      catalogFailures: '以下服务商读取模型目录失败：',
+      effortFallbackNote: '该模型未公布推理档位，下面是通用档位名，可能不被上游接受。',
+      effortUnsupportedNote: '当前填写的“{{effort}}”不在该模型公布的档位里，上游可能拒绝。',
       featureTranslate: '划词翻译',
       featureExplain: '解释',
       featureAsk: '提问',
@@ -352,7 +356,7 @@ window.__ModuleLoader__.load({
       saving: 'Saving…',
       dataDirLabel: 'Data directory',
       refresh: 'Refresh',
-      configHint: 'Configure it on the DSH sidebar → Plugins → dsh-zotero-reader bundle page (below the description)',
+      configHint: 'Configure it on the DSH left sidebar → Zotero Companion page',
       searchNoResult: 'No matching papers',
       translatingFailed: 'Translation failed',
       selectionFailed: 'Translation failed',
@@ -389,6 +393,10 @@ window.__ModuleLoader__.load({
       configSubtitle: 'Data directories, MinerU parsing and per-feature default models. Saved changes apply when the plugin reloads.',
       cfgModels: 'Model overrides',
       cfgModelsHint: 'Leave all three empty to follow the session model; only filled entries override. The provider list shows only providers configured on this Host (the ones that list models); type any other id by hand.',
+      catalogLoading: 'Reading the provider/model catalog (one reasoning probe per model)…',
+      catalogFailures: 'These providers failed to list their models:',
+      effortFallbackNote: 'This model publishes no reasoning levels; the names below are generic and may be rejected upstream.',
+      effortUnsupportedNote: 'The configured “{{effort}}” is not among the levels this model publishes; upstream may reject it.',
       featureTranslate: 'Selection translation',
       featureExplain: 'Explain',
       featureAsk: 'Ask',
@@ -517,6 +525,147 @@ window.__ModuleLoader__.load({
         }),
       ])
     }
+
+    /* zr:select-instrumentation:start */
+    /**
+     * ============ 首屏全选缺陷：运行期埋点（诊断代码，定根因后整段删除） ============
+     *
+     * TODO.md「全选缺陷」已把静态方向排尽：宿主无选区写入调用、插件在
+     * `pagesinit`/`resume`/`decoratePage` 里不碰选区、pdf.js 的 endOfContent
+     * 放大器在 Chromium≥148 不启用。静态上不存在能全选的代码，只剩运行期现场。
+     *
+     * 所以这里**只观察、不改行为**：把能写入选区的原生入口包起来，谁第一个
+     * 写出非折叠选区，就把调用栈与几何现场报给 reportDiag。
+     *
+     * 关于本段出现 Selection/Range 写入 API 的名字：`check-find.mjs` 的硬守卫
+     * 禁止的是插件**主动调用**它们写选区；本函数除 `orig.apply(...)` 原样转交外
+     * 无任何副作用，属于包装而非调用。守卫用 `zr:select-instrumentation` 标记
+     * 把这一段剔除后再扫描其余正文，真防线（正文零写入）不受影响；标记全区唯一。
+     *
+     * 生效窗口很窄：仅当这篇从没打开过（调用方按 savedPos 为空判定）才 arm，
+     * 首次捕获非折叠选区 / 3 秒软超时 / 5 秒硬兜底 即 disarm 并逐个还原原型。
+     */
+    function installSelectionProbe(opts) {
+      const { itemKey } = opts || {}
+      try {
+        if (typeof document === 'undefined' || typeof window === 'undefined') return null
+        const selProto = typeof Selection !== 'undefined' ? Selection.prototype : null
+        const rangeProto = typeof Range !== 'undefined' ? Range.prototype : null
+        if (!selProto || !rangeProto) return null
+
+        /** 当前选区摘要。任何一步失败都降级成「空选区」，绝不影响调用方。 */
+        const snapshot = () => {
+          try {
+            const s = window.getSelection()
+            if (!s) return { count: 0, collapsed: true, chars: 0 }
+            return { count: s.rangeCount, collapsed: s.rangeCount === 0 ? true : s.isCollapsed, chars: (s.toString() || '').length }
+          } catch { return { count: 0, collapsed: true, chars: 0 } }
+        }
+        /** 取 8 帧足够覆盖 pdf.js → 插件 → React 三层，再长只是撑大日志。 */
+        const callStack = () => {
+          try { return String(new Error().stack || '').split('\n').slice(1, 9).map((l) => l.trim()).join(' | ') } catch { return '' }
+        }
+        /** 节点/范围压成一行，避免把整个 DOM 塞进日志。 */
+        const describe = (n, d = 0) => {
+          try {
+            if (n == null || typeof n !== 'object') return String(n)
+            if (n.nodeType === 1) {
+              const cls = String(n.className || '').split(/\s+/).filter(Boolean).slice(0, 3).join('.')
+              return `<${n.tagName}${cls ? '.' + cls : ''}${n.id ? '#' + n.id : ''}>`
+            }
+            if (n.nodeType === 3) return `#text(${String(n.data || '').slice(0, 16)})`
+            if (n.nodeType === 9) return '#document'
+            if ('startContainer' in n && d < 2) return `Range(${describe(n.startContainer, d + 1)}@${n.startOffset}→${describe(n.endContainer, d + 1)}@${n.endOffset};c=${n.collapsed})`
+            return String(n)
+          } catch { return '?' }
+        }
+        /** endOfContent 是 pdf.js 的选区放大器载体，顺手记一份几何现场。 */
+        const endOfContentGeom = () => {
+          try {
+            const el = document.querySelector('.endOfContent')
+            if (!el) return null
+            const r = el.getBoundingClientRect()
+            const cs = window.getComputedStyle(el)
+            return { rect: { t: Math.round(r.top), h: Math.round(r.height) }, display: cs.display, pos: cs.position }
+          } catch { return null }
+        }
+
+        const selAtArm = snapshot()
+        const saved = []      // [holder, key, 原函数引用] —— disarm 时据此还原
+        const writes = []     // 限流：最多记 12 次写入
+        let done = false
+        let softTimer = 0
+        let hardTimer = 0
+
+        /** 统一收尾：清定时器、摘监听、逐个还原 patch、报一条 disarmed。幂等。 */
+        const disarm = (reason) => {
+          if (done) return
+          done = true
+          try { clearTimeout(softTimer) } catch { /* 忽略 */ }
+          try { clearTimeout(hardTimer) } catch { /* 同上 */ }
+          try { document.removeEventListener('selectstart', onSelectStart, true) } catch { /* 同上 */ }
+          for (const [holder, key, orig] of saved) {
+            try { holder[key] = orig } catch { /* 只读属性，只能认栽 */ }
+          }
+          try { reportDiag({ event: 'select:disarmed', itemKey, reason, writes: writes.slice(0, 12) }) } catch { /* 送不出去就算了 */ }
+        }
+
+        /**
+         * 捕获点：写入后立刻看选区。单次 addRange 之类未必一次成型，
+         * 所以不以「调用过」为现场，只以**非折叠且有字**为准。
+         */
+        const onWrite = (api, args) => {
+          if (done) return
+          const now = snapshot()
+          if (writes.length < 12) {
+            writes.push({ api, args: (args || []).slice(0, 3).map((a) => describe(a)) })
+            reportDiag({ event: 'select:write', itemKey, api, n: writes.length, atArm: selAtArm, now, stack: callStack(), endOfContent: endOfContentGeom() })
+          }
+          if (!now.collapsed && now.chars > 0) {
+            reportDiag({ event: 'select:captured', itemKey, api, chars: now.chars, count: now.count, stack: callStack(), endOfContent: endOfContentGeom() })
+            disarm('captured')
+          }
+        }
+
+        /** 用户真正拖选会自动 write，这里额外留一条，用来区分「人手选的」与「程序设的」。 */
+        function onSelectStart(e) {
+          if (done) return
+          try { reportDiag({ event: 'select:start', itemKey, target: describe(e && e.target), now: snapshot(), endOfContent: endOfContentGeom(), stack: callStack() }) } catch { /* 忽略 */ }
+        }
+
+        /** 包一层：先跑原实现，再观察；原函数引用存入 saved 以便 disarm 还原。 */
+        const patch = (holder, key, api) => {
+          try {
+            const orig = holder && holder[key]
+            if (typeof orig !== 'function') return
+            if (saved.some(([h, k]) => h === holder && k === key)) return
+            saved.push([holder, key, orig])
+            holder[key] = function (...args) {
+              const out = orig.apply(this, args)
+              try { onWrite(api, args) } catch { /* 观察失败不影响调用方 */ }
+              return out
+            }
+          } catch { /* 某些环境下原型不可写，跳过该 API */ }
+        }
+
+        try { document.addEventListener('selectstart', onSelectStart, true) } catch { /* 忽略 */ }
+        patch(selProto, 'addRange', 'Selection.addRange')
+        patch(selProto, 'setBaseAndExtent', 'Selection.setBaseAndExtent')
+        patch(selProto, 'selectAllChildren', 'Selection.selectAllChildren')
+        patch(rangeProto, 'selectNodeContents', 'Range.selectNodeContents')
+        patch(document, 'execCommand', 'document.execCommand')
+
+        /** arm 时先记一次基线：判「装载前本来就带选区」还是「装载后被设」。 */
+        reportDiag({ event: 'select:armed', itemKey, atArm: selAtArm, patched: saved.map(([h, k]) => k), endOfContent: endOfContentGeom() })
+
+        softTimer = setTimeout(() => disarm('soft-timeout'), 3000)
+        hardTimer = setTimeout(() => disarm('hard-timeout'), 5000)
+        return () => disarm('manual')
+      } catch {
+        return null
+      }
+    }
+    /* zr:select-instrumentation:end */
 
     /**
      * ============================ 性能探针 ============================
@@ -1501,6 +1650,10 @@ window.__ModuleLoader__.load({
       .zr-panel-title{margin:0;font-size:16px;font-weight:600;line-height:1.4;color:var(--dsh-text-primary,#e6e6e6)}
       .zr-panel-sub{margin-top:4px;font-size:12px;line-height:1.55;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-panel-body{max-width:860px;margin:0 auto}
+      /* 档位单元格（input + 兜底说明），占 grid3 的第三列 */
+      .zr-cfg-effort{display:flex;flex-direction:column;gap:3px;min-width:0}
+      .zr-cfg-effort-note{font-size:10.5px;line-height:1.45;color:var(--dsh-text-tertiary,#8a9096)}
+      .zr-cfg-effort-warn{color:#d9a441}
       .zr-cfg-intro{font-size:11.5px;line-height:1.6;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-cfg-section{display:flex;flex-direction:column;gap:8px;border:1px solid var(--dsh-border,#3a3a3a);border-radius:8px;padding:10px 12px}
       .zr-cfg-title{font-size:12px;font-weight:600;color:var(--dsh-text-primary,#e6e6e6)}
@@ -2858,14 +3011,13 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = useState(null)
       const [effortsText, setEffortsText] = useState('')
       const [catalog, setCatalog] = useState(null)
-      const [effortsByModel, setEffortsByModel] = useState({})
+      const [catalogLoading, setCatalogLoading] = useState(true)
       const [error, setError] = useState(null)
       const [notice, setNotice] = useState(null)
       const [saving, setSaving] = useState(false)
       const [testing, setTesting] = useState(false)
       const [testResult, setTestResult] = useState(null)
       /** 已请求过档位的 provider/model，避免输入框反复失焦时重复打请求。 */
-      const effortRequests = useRef(new Set())
 
       const adopt = useCallback((data) => {
         setState(data)
@@ -2910,43 +3062,21 @@ window.__ModuleLoader__.load({
        */
       useEffect(() => {
         let alive = true
+        setCatalogLoading(true)
         fetchJson(`${API}/models`)
           .then((data) => {
             if (!alive) return
             setCatalog({
               providers: Array.isArray(data?.providers) ? data.providers : [],
               models: data?.models && typeof data.models === 'object' ? data.models : {},
+              failures: Array.isArray(data?.failures) ? data.failures : [],
             })
           })
           .catch(() => { /* 目录拿不到就降级为手输 */ })
+          .finally(() => { if (alive) setCatalogLoading(false) })
         return () => { alive = false }
       }, [])
 
-      /** 某个 provider/model 的推理档位；失败也记成空数组，前端退回手输。 */
-      const loadEfforts = useCallback(async (provider, model) => {
-        const p = String(provider ?? '').trim()
-        const m = String(model ?? '').trim()
-        if (!p || !m) return
-        const key = `${p}\u0000${m}`
-        if (effortRequests.current.has(key)) return
-        effortRequests.current.add(key)
-        try {
-          const data = await fetchJson(
-            `${API}/model-info?provider=${encodeURIComponent(p)}&model=${encodeURIComponent(m)}`,
-          )
-          setEffortsByModel((prev) => ({ ...prev, [key]: Array.isArray(data?.efforts) ? data.efforts : [] }))
-        } catch {
-          setEffortsByModel((prev) => ({ ...prev, [key]: [] }))
-        }
-      }, [])
-
-      // 目录到了之后，给已有配置的 provider/model 预取档位（失败静默）。
-      useEffect(() => {
-        if (!catalog) return
-        for (const row of Object.values(draft?.features ?? {})) {
-          if (row?.provider && row?.model) void loadEfforts(row.provider, row.model)
-        }
-      }, [catalog, draft?.features, loadEfforts])
 
       if (view === 'summary') return t('configSummary')
 
@@ -2984,19 +3114,24 @@ window.__ModuleLoader__.load({
         const list = id && catalog?.models ? catalog.models[id] : null
         return Array.isArray(list) ? list : []
       }
-      const effortsOf = (provider, model) => {
-        const key = `${String(provider ?? '').trim()}\u0000${String(model ?? '').trim()}`
-        return Array.isArray(effortsByModel[key]) ? effortsByModel[key] : null
+      /** 目录里该模型的内联能力；目录未加载或手输未知 id 时返回 null。 */
+      const modelInfoOf = (provider, model) => {
+        const id = String(provider ?? '').trim()
+        const modelId = String(model ?? '').trim()
+        if (!id || !modelId) return null
+        const list = catalog?.models?.[id]
+        if (!Array.isArray(list)) return null
+        return list.find((entry) => entry?.id === modelId) ?? null
       }
 
       /**
-       * 档位下拉的候选：模型的真实 efforts 优先；模型没公布（null 或空数组）时
-       * 用标准兜底档位，保证任何模型都能直接选，不必手打。
+       * 档位候选：以目录内联的 reasoning.efforts 为准（每个模型各自不同）；
+       * 模型确实没公布时退回标准兜底，并标记 fallback 让界面明确说明。
        */
       const effortOptionsOf = (provider, model) => {
-        const efforts = effortsOf(provider, model)
-        if (efforts && efforts.length > 0) return efforts
-        return EFFORT_FALLBACKS.map((id) => ({ id, name: id }))
+        const efforts = modelInfoOf(provider, model)?.reasoning?.efforts
+        if (Array.isArray(efforts) && efforts.length > 0) return { options: efforts, fallback: false }
+        return { options: EFFORT_FALLBACKS.map((id) => ({ id, name: id })), fallback: true }
       }
 
       /**
@@ -3135,6 +3270,12 @@ window.__ModuleLoader__.load({
         h('section', { className: 'zr-cfg-section' },
           h('div', { className: 'zr-cfg-title' }, t('cfgModels')),
           h('div', { className: 'zr-cfg-hint' }, t('cfgModelsHint')),
+          catalogLoading ? h('div', { className: 'zr-cfg-hint' }, t('catalogLoading')) : null,
+          catalog?.failures?.length
+            ? h('div', { className: 'zr-err' },
+              h('div', {}, t('catalogFailures')),
+              ...catalog.failures.map((failure) => h('div', { key: failure.id }, `${failure.id}: ${failure.message}`)))
+            : null,
           h('datalist', { id: 'zr-cfg-provider-options' },
             ...providers.map((provider) => h('option', { key: provider.id, value: provider.id }, provider.name))),
           ...Object.keys(featureLabels).map((name) => h('div', { className: 'zr-cfg-feature', key: name },
@@ -3148,8 +3289,7 @@ window.__ModuleLoader__.load({
                 onChange: (e) => {
                   const provider = e.target.value
                   setFeature(name, 'provider', provider)
-                  const model = draft.features?.[name]?.model
-                  if (provider && model) void loadEfforts(provider, model)
+
                 },
               }),
               h('input', {
@@ -3158,32 +3298,35 @@ window.__ModuleLoader__.load({
                 list: `zr-cfg-model-options-${name}`,
                 value: draft.features?.[name]?.model ?? '',
                 onChange: (e) => setFeature(name, 'model', e.target.value),
-                onBlur: (e) => {
-                  const model = e.target.value.trim()
-                  const provider = draft.features?.[name]?.provider
-                  if (provider && model) void loadEfforts(provider, model)
-                },
+
               }),
               (() => {
                 const provider = draft.features?.[name]?.provider ?? ''
                 const model = draft.features?.[name]?.model ?? ''
                 const listId = `zr-cfg-effort-options-${name}`
+                const effort = effortOptionsOf(provider, model)
+                const configured = draft.features?.[name]?.reasoningEffort ?? ''
+                const unsupported = !effort.fallback && configured !== ''
+                  && !effort.options.some((option) => option.id === configured)
                 return [
-                  h('input', {
-                    key: 'effort',
-                    className: 'zr-input zr-cfg-input',
-                    placeholder: t('cfgEffortPlaceholder'),
-                    list: listId,
-                    value: draft.features?.[name]?.reasoningEffort ?? '',
-                    onChange: (e) => setFeature(name, 'reasoningEffort', e.target.value),
-                    onBlur: () => {
-                      const current = draft.features?.[name]?.model
-                      if (provider && current) void loadEfforts(provider, current)
-                    },
-                  }),
+                  h('div', { key: 'effort', className: 'zr-cfg-effort' },
+                    h('input', {
+                      className: 'zr-input zr-cfg-input',
+                      placeholder: t('cfgEffortPlaceholder'),
+                      list: listId,
+                      value: configured,
+                      title: effort.fallback && model ? t('effortFallbackNote') : undefined,
+                      onChange: (e) => setFeature(name, 'reasoningEffort', e.target.value),
+                    }),
+                    effort.fallback && model
+                      ? h('div', { className: 'zr-cfg-effort-note' }, t('effortFallbackNote'))
+                      : unsupported
+                        ? h('div', { className: 'zr-cfg-effort-note zr-cfg-effort-warn' }, t('effortUnsupportedNote').replace('{{effort}}', configured))
+                        : null,
+                  ),
                   h('datalist', { key: 'effort-options', id: listId },
                     h('option', { value: '' }, t('cfgEffortModelDefault')),
-                    ...effortOptionsOf(provider, model).map((effort) => h('option', { key: effort.id, value: effort.id }, effort.name ?? effort.id))),
+                    ...effort.options.map((option) => h('option', { key: option.id, value: option.id }, option.name ?? option.id))),
                 ]
               })(),
               h('datalist', { id: `zr-cfg-model-options-${name}` },
@@ -4077,6 +4220,12 @@ window.__ModuleLoader__.load({
        */
       const resumeByInitRef = useRef(false)
       /**
+       * 首屏全选埋点的 disarm 句柄。存着是为了在组件卸载时补一次还原 ——
+       * 正常路径由 3/5 秒定时器或「首次捕获」自行结束，这里只是兜底，
+       * 保证 patch 不会因为面板被提前关掉而留在原型上。
+       */
+      const selectionProbeRef = useRef(null)
+      /**
        * 上一次缩放结束的时刻（performance.now()）。
        *
        * 缩放之后 pdf.js 要若干帧才把每页 viewport 重算完，这段时间里
@@ -4570,6 +4719,19 @@ window.__ModuleLoader__.load({
              * 这里管「pagesinit 是否已经消费过它那一次恢复」。
              */
             resumeByInitRef.current = false
+            /**
+             * 首屏全选缺陷的埋点：**只在从未打开过的文章上 arm**。
+             *
+             * 判据用 `savedPos` 是否为空 —— 它来自 localStorage 里这篇的阅读位置，
+             * 只要用户真正打开并翻过页就会有值。比另造一套「已打开」标记更可靠，
+             * 也不用额外落盘。翻页/缩放/刷新走的是同一条装载链，但那时 savedPos
+             * 已有值，天然不会误 arm。
+             *
+             * disarm 只是本轮结束埋点，抛异常也不影响装载（内部已 try 全包）。
+             */
+            if (!savedPos) {
+              selectionProbeRef.current = installSelectionProbe({ itemKey })
+            }
             viewer.setDocument(pdf.doc)
             linkService.setDocument(pdf.doc, null)
             reportDiag({ event: 'viewer:doc-set', pages: pdf.doc.numPages })
@@ -8747,6 +8909,13 @@ const placeBox = (el, l, t, wd, ht) => {
         return () => {
           disposed = true
           /**
+           * 兜底撤掉全选埋点：arm 之后面板若被立刻关掉，定时器还没到，
+           * patch 就会留在 Selection/Range 原型上。disarm 内部幂等，
+           * 正常已结束的调用这里等于空转一次诊断日志 —— 可以接受。
+           */
+          try { selectionProbeRef.current?.() } catch { /* ignore */ }
+          selectionProbeRef.current = null
+          /**
            * 先撤掉 PDF 内链接的监听与悬停提示。
            *
            * host 会被下一次加载复用（`host.innerHTML = ''` 只清子节点，
@@ -11778,7 +11947,7 @@ const placeBox = (el, l, t, wd, ht) => {
           info?.outline?.length
             ? h('button', { className: 'zr-btn', 'data-on': outlineOpen ? '1' : '0', onClick: () => setOutlineOpen((v) => !v), title: t('outline') }, '☰')
             : null,
-          // 设置入口已统一到 DSH 侧栏「插件」→ dsh-zotero-reader 组合包页，阅读器里不再放齿轮
+          // 设置入口已统一到 DSH 左侧栏「Zotero 伴读」菜单页，阅读器里不再放齿轮
           // 批注列表：显示这篇文献在 Zotero 里的所有高亮/备注
           h('button', {
             className: 'zr-btn',
@@ -12723,6 +12892,9 @@ const placeBox = (el, l, t, wd, ht) => {
      * 「这是一个整页、不是组合包详情页里的窄区域」所需的标题与边距。
      */
     function ConfigPanelPage({ t, view }) {
+      // 整页独立挂载，不经过 Reader，样式必须在这一层注入；
+      // 且必须在任何提前 return 之前，故不放进内层 PluginConfigPage（它在 draft 为空时会先返回 loading）。
+      useStyle()
       return h('div', { className: 'zr-panel-page' },
         h('div', { className: 'zr-panel-head' },
           h('h1', { className: 'zr-panel-title' }, t('configTitle')),

@@ -35,5 +35,11 @@
     "needConfig": "此功能需要先在设置里配置",
     "close": "关闭",
     "clearHighlight": "取消高亮"
+  },
+  "config": {
+    "catalogLoading": "正在读取服务商/模型目录（每个模型查询一次推理档位）…",
+    "catalogFailures": "以下服务商读取模型目录失败：",
+    "effortFallbackNote": "该模型未公布推理档位，下面是通用档位名，可能不被上游接受。",
+    "effortUnsupportedNote": "当前填写的“{{effort}}”不在该模型公布的档位里，上游可能拒绝。"
   }
 }

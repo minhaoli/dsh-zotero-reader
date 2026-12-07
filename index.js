@@ -54,7 +54,7 @@ export const inject = ['tools']
  * 配置 schema 转出。
  *
  * 宿主读它来**校验** profile 里这一行的 `config`（不导出时 Config inspect 里 status 是 absent）。
- * 注意它本身不会生成表单：插件页的配置页由浏览器半边注册 `plugins.bundle.config` 提供，
+ * 注意它本身不会生成表单：配置整页由浏览器半边注册到左侧栏「Zotero 伴读」菜单（`main` 槽 + `sidebar.panellist`），
  * 读写走 `/zotero-reader/config`，保存由这里的 configEditor 写回 profile patch。
  * 取不到 schemastery 时它是 undefined，宿主显示「无配置」，插件功能不受影响。
  */
@@ -184,7 +184,8 @@ function applyInner(ctx, config = {}) {
   /**
    * 配置来源：**以宿主 config 为准**。
    *
-   * 配置入口已统一到 DSH 插件页（浏览器半边注册 `plugins.bundle.config`，
+   * 配置入口已统一到 DSH 左侧栏「Zotero 伴读」菜单页（浏览器半边用 `main` 槽 + `sidebar.panellist` 注册整页，
+ * 旧的 `plugins.bundle.config` 组合包详情页槽位已不再挂表单；
    * 页面读写 `/zotero-reader/config`，保存由这里调 `ctx.configEditor.edit()`
    * 写回 profile patch，宿主随即重载插件使其生效）。
    *
@@ -208,7 +209,7 @@ function applyInner(ctx, config = {}) {
   if (legacyApplied.length > 0) {
     console.warn(
       `[dsh-zotero-reader] 检测到旧的 settings.json，已作为回退值使用（${legacyApplied.join(', ')}）。`
-      + '请到 DSH 侧栏「插件」→ dsh-zotero-reader 的组合包页重新设置；'
+      + '请到 DSH 左侧栏「Zotero 伴读」菜单页重新设置；'
       + '在那里保存后该文件会自动改名，不再参与读取。'
       + `（${settingsFile}）`,
     )
@@ -990,7 +991,11 @@ function llmFacade(rctx) {
  * 所以这里对每个 provider 先取模型，取不到（抛错或空列表）就不输出：
  * 配置页的服务商下拉只列出真正已配置、能用的服务商，不给用户空选项。
  *
- * 只投影 `id` 和展示名：`LlmProviderInfo` / `LlmModelInfo` 本身不含 api key，
+ * 每个模型再 resolveModelInfo 一次，把 reasoning（档位 + 默认档位）内联进目录，
+ * 与 DSH 会话侧 `buildModelCatalog()` 的做法一致；前端因此只需要一次请求，
+ * 也不会出现「档位和模型错配」的时序问题。provider 级失败收集到 `failures`。
+ *
+ * 只投影需要的字段：`LlmProviderInfo` / `LlmModelInfo` 本身不含 api key，
  * 这里仍显式挑字段，避免以后上游加字段时被原样带出去。
  * 任何一层失败（listProviders 抛错、服务不可用）都降级为空目录，
  * 前端据此退回手输入，不影响整页。
@@ -998,35 +1003,66 @@ function llmFacade(rctx) {
 async function modelCatalog(llm) {
   const providers = []
   const models = {}
+  const failures = []
   let listed
   try {
     listed = typeof llm?.listProviders === 'function' ? llm.listProviders() : []
   } catch {
-    return { providers: [], models: {} }
+    return { providers: [], models: {}, failures: [] }
   }
-  for (const item of listed ?? []) {
-    if (!item || typeof item.id !== 'string' || !item.id) continue
-    let entries = []
-    try {
-      const list = typeof llm?.listModels === 'function' ? await llm.listModels(item.id) : []
-      entries = (list ?? [])
-        .filter((model) => model && typeof model.id === 'string' && model.id)
-        .map((model) => ({
-          id: model.id,
-          name: typeof model.name === 'string' && model.name ? model.name : model.id,
-        }))
-    } catch {
-      entries = []
+
+  /**
+   * 与 DSH 会话侧 `buildModelCatalog()` 同一条路径：
+   * listModels 之后对每个模型 resolveModelInfo，把 reasoning 内联进目录。
+   * provider 级失败不再吞成空数组，而是带 message 收进 failures。
+   */
+  const settled = await Promise.all((listed ?? [])
+    .filter((item) => item && typeof item.id === 'string' && item.id)
+    .map(async (item) => {
+      try {
+        const list = typeof llm?.listModels === 'function' ? await llm.listModels(item.id) : []
+        const entries = await Promise.all((list ?? [])
+          .filter((model) => model && typeof model.id === 'string' && model.id)
+          .map(async (model) => {
+            const entry = {
+              id: model.id,
+              name: typeof model.name === 'string' && model.name ? model.name : model.id,
+            }
+            if (typeof llm?.resolveModelInfo === 'function') {
+              const info = await llm.resolveModelInfo(item.id, model.id)
+              const reasoning = info?.reasoning
+              if (reasoning && Array.isArray(reasoning.efforts) && reasoning.efforts.length > 0) {
+                entry.reasoning = {
+                  efforts: reasoning.efforts
+                    .filter((effort) => effort && typeof effort.id === 'string' && effort.id)
+                    .map((effort) => ({
+                      id: effort.id,
+                      name: typeof effort.name === 'string' && effort.name ? effort.name : effort.id,
+                      ...(typeof effort.description === 'string' && effort.description ? { description: effort.description } : {}),
+                    })),
+                  ...(typeof reasoning.defaultEffort === 'string' && reasoning.defaultEffort ? { defaultEffort: reasoning.defaultEffort } : {}),
+                }
+                if (entry.reasoning.efforts.length === 0) delete entry.reasoning
+              }
+            }
+            return entry
+          }))
+        return { kind: 'group', provider: { id: item.id, name: typeof item.name === 'string' && item.name ? item.name : item.id }, entries }
+      } catch (error) {
+        return { kind: 'failure', failure: { id: item.id, name: typeof item.name === 'string' && item.name ? item.name : item.id, message: String(error?.message ?? error) } }
+      }
+    }))
+
+  for (const item of settled) {
+    if (item.kind === 'failure') {
+      failures.push(item.failure)
+      continue
     }
-    // 注册不等于已配置：列不出模型，说明这条路由还没配好，不进目录。
-    if (entries.length === 0) continue
-    providers.push({
-      id: item.id,
-      name: typeof item.name === 'string' && item.name ? item.name : item.id,
-    })
-    models[item.id] = entries
+    if (item.entries.length === 0) continue
+    providers.push(item.provider)
+    models[item.provider.id] = item.entries
   }
-  return { providers, models }
+  return { providers, models, failures }
 }
 
 async function handleRequest(rctx, req, res, deps) {
@@ -1203,14 +1239,16 @@ async function handleRequest(rctx, req, res, deps) {
         resolvedDataDir: deps.dataDir,
         // 配置入口已统一到 DSH 插件页；本接口只用于诊断，写入口已停用（POST → 501）
         configManaged: true,
-        deprecated: '写入口已迁移到 DSH 插件页（侧栏「插件」→ dsh-zotero-reader 组合包页）',
+        deprecated: '写入口已迁移到左侧栏「Zotero 伴读」菜单页（DSH 侧栏左侧，不是在组合包详情页）',
       })
     }
 
     /**
      * 插件页配置表单的数据面。
      *
-     * 浏览器半边在侧栏「插件」的组合包详情页注册了 `plugins.bundle.config`，读写这两个路由；
+     * 浏览器半边把它注册成 DSH 左侧栏独立整页「Zotero 伴读」（`main` 槽 + `sidebar.panellist`），
+     * 组合包详情页（`plugins.bundle.config`）已不再挂表单，只留介绍文档；
+     * 页面读写这两个路由；
      * 页面不再碰 settings.json。保存链路：
      *   POST /config → 校验 → `ctx.configEditor.edit()` → 改 profile patch → 宿主重载本插件。
      */
@@ -1252,8 +1290,9 @@ async function handleRequest(rctx, req, res, deps) {
      */
     if (sub === '/settings' && method === 'POST') {
       return sendJson(res, 501, {
-        error: '配置已迁移到 DSH 插件页：请在侧栏「插件」→ dsh-zotero-reader 组合包页里修改。'
-          + '保存后宿主会重载插件使其生效；阅读器里的设置浮层已移除。',
+        error: '配置已迁移到 DSH 左侧栏「Zotero 伴读」菜单页（配置插件页）：请点左侧栏该菜单打开整页配置。'
+          + '保存后宿主会重载插件使其生效；阅读器里的设置浮层已移除，组合包详情页只留介绍文档。',
+        // 附带旧槽位 id 仅供老客户端识别 501 语义；该槽位已不再注册表单。
         migratedTo: 'plugins.bundle.config',
       })
     }
@@ -1867,7 +1906,8 @@ async function handleRequest(rctx, req, res, deps) {
      */
     if (sub === '/cloud/config' && method === 'POST') {
       return sendJson(res, 501, {
-        error: '云端 key / userID 已迁移到 DSH 插件页：侧栏「插件」→ dsh-zotero-reader 组合包页。',
+        error: '云端 key / userID 已迁移到 DSH 左侧栏「Zotero 伴读」菜单页（整页配置里填写）。',
+        // 附带旧槽位 id 仅供老客户端识别 501 语义；该槽位已不再注册表单。
         migratedTo: 'plugins.bundle.config',
       })
     }

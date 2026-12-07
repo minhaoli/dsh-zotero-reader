@@ -119,8 +119,15 @@ boot(makeLlm())
   check('provider 只含 id/name', body.providers?.every((p) => Object.keys(p).sort().join(',') === 'id,name'),
     JSON.stringify(body.providers?.[0]))
   check('models.deepseek 有两个模型', body.models?.deepseek?.length === 2, JSON.stringify(body.models?.deepseek))
-  check('model 只含 id/name', body.models?.deepseek?.every((m) => Object.keys(m).sort().join(',') === 'id,name'),
+  check('model 只含 id/name/reasoning',
+    body.models?.deepseek?.every((m) => Object.keys(m).sort().join(',') === 'id,name,reasoning'),
     JSON.stringify(body.models?.deepseek?.[0]))
+  check('model 内联 reasoning（档位 + 默认档位）',
+    body.models?.deepseek?.[0]?.reasoning?.efforts?.length === 2
+    && body.models.deepseek[0].reasoning.defaultEffort === 'low'
+    && body.models.deepseek[0].reasoning.efforts.every((e) => Object.keys(e).sort().join(',') === 'id,name'),
+    JSON.stringify(body.models?.deepseek?.[0]?.reasoning))
+  check('目录顶层带 failures 数组', Array.isArray(body.failures))
   check('响应不含上游敏感字段', !r.text.includes('SHOULD_NOT_LEAK'))
 }
 
@@ -150,6 +157,9 @@ boot(makeLlm({
     && r.json?.providers?.length === 1
     && r.json?.models?.siliconflow?.length === 1,
     JSON.stringify(r.json))
+  check('失败的 provider 进 failures 且带原因',
+    r.json?.failures?.length === 1 && r.json.failures[0].id === 'deepseek'
+    && /catalog failed/.test(r.json.failures[0].message), JSON.stringify(r.json?.failures))
 }
 
 /* ------------------------------------------ 4) model-info 档位 */
@@ -239,8 +249,11 @@ boot(makeLlm({
   check('兜底档位非空且按 canonical 顺序覆盖 DSH 已知档位',
     JSON.stringify(fallback) === JSON.stringify(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']),
     JSON.stringify(fallback))
-  check('有真实 efforts 时优先用真实的',
-    /const efforts = effortsOf\(provider, model\)[\s\S]{0,80}?if \(efforts && efforts\.length > 0\) return efforts/.test(src))
+  check('档位读目录内联 reasoning（不再逐模型打 /model-info）',
+    src.includes('modelInfoOf') && src.includes('modelInfoOf(provider, model)?.reasoning?.efforts')
+    && !src.includes('`${API}/model-info'))
+  check('兜底时给出明确说明（不是看起来权威的列表）',
+    src.includes("t('effortFallbackNote')") && src.includes("t('effortUnsupportedNote')"))
 }
 
 const failed = results.filter((r) => !r.ok).length
