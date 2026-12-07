@@ -23,7 +23,7 @@
 ### 还没开工
 
 1. Embedding + 语义检索。用户点名要，设置页还要「推荐」用硅基流动 bge-m3（见文末需求补丁）。索引可复用 `%APPDATA%\zoteus\search-index.sqlite` 里 4572 条向量，embedder 同为 `BAAI/bge-m3`、1024 维。
-2. 四色主题（亮 / 暗 / 暖 / 跟随系统）。`client.js` 里 `data-theme` 仍零命中。
+2. 四色主题（亮 / 暗 / 暖 / 跟随系统）。`client.js` 里 `data-theme` 与 `prefers-color-scheme` 仍**零命中**，即完全未实现。最早的需求记录见「设置页面（2026-11-23 新增需求）」一节的第 3 条；详见文末「待办：四色主题」。
 3. 推送 GitHub。11 个提交压在本地，上次三次都是 `Connection was reset` 类失败，待确认 VPN。
 4. 31 个 Zotero MCP 工具搬迁。用户说工具先不管，只留清单。
 
@@ -319,6 +319,8 @@ PDF 页本身是 canvas，底色由 pdf.js 决定，换主题只影响栏内 UI 
 
 ### 1. 参考文献预览张冠李戴 —— 根因已查明，算法已验证，**未实现**
 
+> **状态更新（2026-11-26 复核）：已完成，本条的「未实现」已过期。** 实现于 `7e9afcd`（`client.js` 里 `colStartsOf` L4753、`colIndexAt` L4780，带 2pt 容差），下面这份根因与算法记录保留作依据。
+
 `cite.anderson1983` 显示的是 Anderson 2004 / 1998 的内容。调查报告（真实 PDF `G5I7K9DR/actrembed2026.pdf`，649562 字节与日志 `pdf:bytes:649562` 吻合）查明：
 
 **根因是分栏，不是打分公式。**
@@ -367,7 +369,7 @@ const target = lines.filter(l => l.col === tcol && l.y <= dest.top + 0.6)
 
 ### 5. 沿用旧 TODO 的未完成项
 
-- 四色主题（亮/暗/暖/跟随系统）
+- 四色主题（亮/暗/暖/跟随系统）—— **仍未开工**，明细见文末「待办：四色主题」
 - 按功能分别配置 LLM（翻译/解释/提问/文档翻译）
 - Zotero 云端 Web API（不启动 Zotero）
 - 全文搜索
@@ -698,6 +700,8 @@ DSH 启动时把 `.env` 加载进 `process.env`，插件（跑在 host 进程里
 
 ### 待做：删除一键中文版后端
 
+> **状态更新（2026-11-26 复核）：已完成，`61dc685`。** `index.js` 里 `translateDocument` / `translateOnce` / `POST /translate` / `/translate/progress` / 翻译缓存读取均零命中，`config.js` 的 `translateConcurrency` / `translateChunkChars` / `features.docTranslate` 也已移除，`host/translate.js` 只剩 `DEFAULT_TRANSLATE_EFFORTS` / `normalizeEfforts` / `pickSelection` / `translateSelection` 四个导出（划词链路保留）。下面这条待做记录保留作历史。
+
 前端入口早已移除（`translateAll` / `exportChinese` / `modeChinese` 零引用，`/translate` 字符串在 `client.js` 零命中），host 侧仍在空转：`index.js` 的 `POST /translate`（L1721）、`/translate/progress`（L1767）、缓存读取（L1803）、缓存目录（L1811），加 `host/translate.js` 的 `translateDocument`、`config.js` 的 `translateConcurrency` / `translateChunkChars`、`features.docTranslate`。
 
 保留 `POST /translate/selection` 与 `translateSelection` / `pickSelection`（划词翻译与解释），保留 `translateEfforts`。磁盘上已有的 `dataDir/translate/` 缓存不删，只是不再读写。
@@ -762,3 +766,30 @@ DSH 启动时把 `.env` 加载进 `process.env`，插件（跑在 host 进程里
 冻结决定（用户原话）：「popupfix 没有我要求不准继续做了」。即除非用户明确点名要它做，不再续派、不再自动续命。
 
 上面这份背景交代保留，供用户日后明确要求重启时使用；在那之前它只作为文档存在，不代表待办。
+
+---
+
+## 待办：四色主题（2026-11-26 用户指定先放进 TODO）
+
+用户明确要求「四色主题先放到 todo 里面」——即**记录待办，不动手**。当前状态：**未开工**。
+
+### 需求
+
+阅读模式主题四选一：**亮 / 暗 / 暖 / 跟随系统**。
+
+### 已知事实（下次别再重查）
+
+- `client.js` 里 `data-theme` **零命中**，`prefers-color-scheme` 同样**零命中**。也就是说四色主题**完全没有实现**，不是「实现了但没生效」。
+- 现有样式全部直接用宿主的 `--dsh-*` 变量（`--dsh-bg-primary`、`--dsh-text-primary` 等），所以当前只有「跟随宿主」一种行为，且是隐式的。
+- 暖色宿主没有对应变量，四色里的「暖」必须自建。
+- 两个「跟随」语义不同，实现时得分开：跟随系统明暗（`prefers-color-scheme`）与跟随宿主主题（`--dsh-*`）。
+
+### 落点
+
+给 `.zr-root` 加 `data-theme`，用四套 `--zr-*` 局部变量覆盖宿主变量。这条与上面「1. 阅读模式主题」一节记的是同一件事，**位置锚点以本节为准**。
+
+### 关联位置
+
+- 需求最早记录在本文件「设置页面（2026-11-23 新增需求）」一节（原第 117-165 行区域），其中第 3 条即「主题选择（四色）」，并注明「这个更适合放在阅读器工具栏而不是设置面板，因为是高频切换」。
+- 该节列的补做项里，LLM 配置区（按功能分别配 LLM）、Zotero 云端 API 区、翻译档位**均已完成**，**唯独主题选择未做**——这也是本节单独列出来的原因。
+- 顶部「当前状态快照 → 还没开工」第 2 条、以及「沿用旧 TODO 的未完成项」里的同名条目都指向本节。
