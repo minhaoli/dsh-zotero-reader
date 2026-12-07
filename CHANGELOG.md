@@ -2,7 +2,7 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## 0.1.2
+## 0.1.4
 
 阅读器补齐「找得到、连得上」：文档内查找与全文搜索、Zotero 云端 Web API 与批注的云端回退，同时把配置整体搬到 DSH 插件页，并删掉早已空转的整篇翻译后端。
 
@@ -46,7 +46,8 @@
 
 ### 说明
 
-- 0.1.2 曾于 2026-11-26 凌晨（UTC 2026-11-25T19:11Z）发布到 npm，其后在 npm 上已无法安装：`GET /dsh-zotero-reader/0.1.2` 返回 404 `version not found`，`npm view dsh-zotero-reader` 整体 E404。本节描述的是自 0.1.1 以来累积、待重新发布的改动，**当前 `npm install` 拿不到 0.1.2**；安装请走 `dsh plugin add github:` 源。
+- 版本号跳过 0.1.3：0.1.2 与 0.1.3 曾于 2026-11-25 发布到 npm（UTC 19:11Z、19:14Z），随后整体撤回，且 npm 不允许复用已发布过的版本号，`publish` 会报 `Cannot publish over previously published version`。因此本节内容以 0.1.4 重新发布。
+- 本节描述的是自 0.1.1 以来累积的改动。若 `npm install` 取不到，可用 `dsh plugin add github:` 走源码安装。
 
 ## 0.1.1
 
