@@ -59,7 +59,6 @@ function makeCtx(llm) {
     inject: (deps, cb) => cb({
       ...ctx,
       webServer: { register: (opts) => { registered.routes.push(opts); return () => {} } },
-      connection: { requestRejection: () => undefined },
       llm,
       agentDefaultModel: { currentSelection: () => ({ provider: 'session-p', model: 'session-m' }) },
     }),

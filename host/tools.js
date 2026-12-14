@@ -23,6 +23,12 @@ const pageWord = (approx) => (approx ? '约第 N 页' : '第 N 页')
 export function searchTool(getLibrary, hooks = {}) {
   return defineTool({
     name: 'search_zotero_library',
+    /**
+     * 本机工具但**不绑定**目标机器：它自己知道要读哪台机器（本机 Zotero 库），
+     * 参数里也没有 host。不声明的话缺省值是「仅本地主机可用」，
+     * 远程 exec host 会话下会在 policy 之前直接以 HOST_UNSUPPORTED 拒掉。
+     */
+    host: 'independent',
     description:
       '搜索本机 Zotero 文献库里的论文，返回带 itemKey 的条目。'
       + '用户让你找文献、问「我库里有没有 X」「有哪些讲 Y 的论文」时用它。'
@@ -115,6 +121,8 @@ export function searchTool(getLibrary, hooks = {}) {
 export function readTool({ findItem, documentOf }) {
   return defineTool({
     name: 'read_zotero_paper',
+    /** 读本机 Zotero 附件里的 PDF；「不绑定目标机器」的理由同 search_zotero_library。 */
+    host: 'independent',
     description:
       '读取 Zotero 某篇论文的正文（带页码）。回答要引用具体内容时先调用它，然后在回答里用「第 N 页」标注出处，'
       + '前端会把页码渲染成可点击的跳转。可以对同一篇多次调用以读不同部分：'
@@ -227,6 +235,8 @@ export function readTool({ findItem, documentOf }) {
 export function askTool({ findItem, documentOf }) {
   return defineTool({
     name: 'ask_zotero_paper',
+    /** 检索本机 PDF 文本；「不绑定目标机器」的理由同 search_zotero_library。 */
+    host: 'independent',
     description:
       '在 Zotero 某篇论文里做带页码依据的检索：先捞出与问题最相关的原文段落，再由你基于这些段落回答。'
       + '适合「这篇论文的方法是什么」「它怎么处理 X」这类需要定位到原文的问题。'

@@ -18,7 +18,6 @@ function makeCtx() {
       // 插件把 webServer/connection/llm/agentDefaultModel 作为一组依赖等齐
       const stub = {
         webServer: { register: (opts) => { registered.routes.push(opts); return () => {} } },
-        connection: { requestRejection: () => undefined },
         llm: { stream: async function* () { yield { type: 'text-delta', text: '【译文】' } } },
         agentDefaultModel: { currentSelection: () => ({ provider: 'stub', model: 'stub' }) },
       }
@@ -93,6 +92,26 @@ check('每个工具都有 output.schema', registered.tools.every((t) => t.output
 check('每个工具都有 render', registered.tools.every((t) => typeof t.output?.render === 'function'), '')
 check('parameters 是 object schema', registered.tools.every((t) => t.parameters?.type === 'object' && t.parameters.properties), '')
 check('路由已注册', registered.routes.length === 1, registered.routes[0]?.path ?? '')
+
+/**
+ * 鉴权分流（DSH 0.3.0 契约）：prefix 路由的 auth 必须是个函数，
+ * 公开路径给 anonymous，其余给 required。
+ * 这条断言盯的是一个曾经真实发生过的回归：requestRejection 被删后，
+ * 可选链静默返回 undefined，整个鉴权默默失效。
+ */
+const routeAuth = registered.routes[0]?.auth
+check('路由声明了 auth 规则', typeof routeAuth === 'function', typeof routeAuth)
+if (typeof routeAuth === 'function') {
+  const policyOf = (pathname) => routeAuth({ url: new URL(pathname, 'http://localhost'), headers: {}, method: 'GET', transport: 'http' })
+  check('auth: /vendor/* 公开', policyOf('/zotero-reader/vendor/pdf.mjs') === 'anonymous', policyOf('/zotero-reader/vendor/pdf.mjs'))
+  check('auth: /client-log 公开', policyOf('/zotero-reader/client-log') === 'anonymous', policyOf('/zotero-reader/client-log'))
+  for (const guarded of ['/health', '/library', '/pdf', '/config', '/cloud/items', '/annotations']) {
+    check(`auth: ${guarded} 需认证`, policyOf(`/zotero-reader${guarded}`) === 'required', policyOf(`/zotero-reader${guarded}`))
+  }
+  // 裸前缀与未知路径不应被误判为公开
+  check('auth: 前缀根需认证', policyOf('/zotero-reader') === 'required', policyOf('/zotero-reader'))
+  check('auth: 混淆路径需认证', policyOf('/zotero-reader/vendorx/a.mjs') === 'required', policyOf('/zotero-reader/vendorx/a.mjs'))
+}
 
 // 2) health
 const health = await callHandler('/zotero-reader/health')

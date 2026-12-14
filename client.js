@@ -11153,7 +11153,13 @@ const placeBox = (el, l, t, wd, ht) => {
           const data = await fetchJson(`${API}/selection`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text, mode }),
+            /**
+             * 带上 sessionId：宿主据此取「本会话当前模型」。
+             *
+             * 不带也照常工作（退回部署默认模型），所以不要求它必然存在；
+             * 带了才能让插件设置留空时真正跟随用户在会话顶部选的模型。
+             */
+            body: JSON.stringify({ text, mode, sessionId }),
             signal: ctrl.signal,
           })
           const out = typeof data.text === 'string' ? data.text : ''

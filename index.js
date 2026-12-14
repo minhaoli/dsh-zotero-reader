@@ -13,8 +13,9 @@
  *   · 「打开一篇来阅读」靠右侧栏 tab：这里的 HTTP 路由把 PDF 字节流按 key 送出去，
  *     阅读器自己用 pdf.js 渲染。PDF 全程不出本机。
  *
- * 权限边界：插件路由挂在宿主 webServer 上，但**不经过宿主的会话鉴权链**，必须自己判断 ——
- * 用 ctx.connection.requestRejection(req)，返回非空即拒绝。
+ * 权限边界：插件路由挂在宿主 webServer 上，**鉴权交给宿主**（注册时传 `auth`），
+ * 不再自己调 `ctx.connection.requestRejection` —— 该方法在 DSH 0.3.0 已被删除。
+ * 公开路径（pdf.js 产物、客户端诊断上报）在 authPolicyFor 里显式声明 anonymous。
  */
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -61,6 +62,34 @@ export const inject = ['tools']
 export { Config } from './config.js'
 
 const ROUTE_PREFIX = '/zotero-reader'
+
+/**
+ * 哪些路径**公开**（不需要宿主认证）。其余一律交给宿主鉴权。
+ *
+ * DSH 0.3.0 把鉴权搬到 webServer.register 的 `auth` 选项上（WebAuthenticationRule）。
+ * prefix 路由的 `auth` 覆盖整段前缀，所以这里写成函数形式按 pathname 分流：
+ *   · `/vendor/*`：pdf.js 构建产物，不含任何用户数据；客户端用 fetch 取它再造 blob
+ *     去 import，以前放在鉴权之前是为了绕开「拿不到放行」导致的 Failed to fetch。
+ *   · `/client-log`：客户端运行时诊断上报。它必须在认证之前可达，否则「认证本身坏了」
+ *     的时候连证据都送不进来 —— 这条通道就是为排查那种情况而建的。只写本机诊断
+ *     文件，不读写 Zotero 数据。
+ * 注意匿名**不等于**无防护：宿主仍会先跑 Host/Origin/Sec-Fetch-Site 围栏。
+ */
+function isPublicPath(pathname) {
+  const sub = pathname.startsWith(ROUTE_PREFIX) ? pathname.slice(ROUTE_PREFIX.length) : pathname
+  return sub.startsWith('/vendor/') || sub === '/client-log'
+}
+
+/**
+ * 注册给 webServer 的 auth 规则（WebAuthenticationRule 的函数形式）。
+ * 宿主会传一个 WebAuthRequest（含 headers/method/url/transport/signal/socket）。
+ * @param {{ url?: URL } | undefined} request
+ * @returns {'anonymous' | 'required'}
+ */
+function authPolicyFor(request) {
+  const pathname = request?.url?.pathname ?? '/'
+  return isPublicPath(pathname) ? 'anonymous' : 'required'
+}
 
 /**
  * 找到 pdfjs-dist 的资源文件。
@@ -484,13 +513,23 @@ function applyInner(ctx, config = {}) {
     },
   }
 
-  ctx.inject(['webServer', 'connection', 'llm', 'agentDefaultModel'], (rctx) => {
+  /**
+   * 不再依赖 `connection`：鉴权已交给 webServer 的 auth 规则，
+   * requestRejection 在 0.3.0 已删除，留着这个依赖只会多一个启动期等待项。
+   */
+  ctx.inject(['webServer', 'llm', 'agentDefaultModel'], (rctx) => {
     try {
       rctx.effect(() => {
         const dispose = rctx.webServer.register({
           kind: 'prefix',
           path: ROUTE_PREFIX,
-          handler: (req, res) => {
+          /**
+           * 0.3.0 起鉴权完全由宿主做（见 isPublicPath/authPolicyFor）。
+           * 旧版这里靠 handler 自己调 requestRejection，该方法已被删除，
+           * 而 `?.` 会静默返回 undefined 导致鉴权失效——不能留这个坑。
+           */
+          auth: authPolicyFor,
+          handler: (req, res, _peer) => {
             handleRequest(rctx, req, res, deps).catch((error) => {
               if (!res.headersSent) {
                 sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) })
@@ -884,7 +923,7 @@ async function readJsonBody(req, limit = 1 << 20) {
  * 发出去 —— 别人装什么、删什么都与本插件无关。
  *
  * 白名单而非通用静态目录：只放行 pdf.js 需要的几个文件，不把 node_modules 暴露出去。
- * 不需要认证（在 handleRequest 里先于 requestRejection 处理）：这些都是公开的库代码。
+ * 不需要认证：路径在 isPublicPath 里声明为 anonymous（见上方）。
  */
 const VENDOR_FILES = {
   'pdf.mjs': ['build/pdf.min.mjs', 'application/javascript; charset=utf-8'],
@@ -970,8 +1009,20 @@ function selectionOverride(settings, feature = '') {
  * 不要再写 rctx.get('llm') 之类的兜底 —— Cordis 的 ctx 是 proxy，未注入的属性
  * 连「读一下看看在不在」都会抛错。
  */
-function llmFacade(rctx) {
-  return { llm: rctx.llm, agentDefaultModel: rctx.agentDefaultModel }
+function llmFacade(rctx, sessionId) {
+  /**
+   * `agents` 用来取「本会话当前模型」，见 host/translate.js 的 pickSelection。
+   *
+   * 它**不在** ctx.inject 的点名列表里，而 Cordis 的 ctx 是 proxy：读未注入的
+   * 属性会抛错，不是返回 undefined。所以这里必须 try 包一下，取不到就当作
+   * 没有 —— 那会退回部署默认路由，仍是可用行为。
+   *
+   * 不把 `agents` 加进 ctx.inject 的原因：它只用于这条可选的增强路径，加进
+   * 注入列表会让整条路由在宿主的 agents 服务缺失时直接不可用，代价大过收益。
+   */
+  let agents = null
+  try { agents = rctx.agents ?? null } catch { agents = null }
+  return { llm: rctx.llm, agentDefaultModel: rctx.agentDefaultModel, agents, sessionId }
 }
 
 /**
@@ -1075,11 +1126,12 @@ async function handleRequest(rctx, req, res, deps) {
     : (rawPath || '/')
 
   /**
-   * 静态资源必须在**认证之前**处理。
+   * 静态资源。
    *
-   * `/vendor/*` 是 pdf.js 的构建产物，本身不含任何用户数据；而 `requestRejection`
-   * 是按浏览器凭据判断的，`fetch` 拿这类资源时经常拿不到放行（实测 pdf.js 一直报
-   * 「Failed to fetch dynamically imported module」）。放行它既安全又必要。
+   * `/vendor/*` 是 pdf.js 的构建产物，本身不含任何用户数据。它在 isPublicPath 里声明为
+   * anonymous，所以到达这里时宿主已经放行过；这里只负责把字节发出去。
+   * （早先版本靠「先于 requestRejection 处理」实现公开，那个方法在 0.3.0 已不存在，
+   * 现在由 register 的 auth 负责，这个分支不再兼管鉴权。）
    */
   if (subPath.startsWith('/vendor/')) {
     try {
@@ -1093,10 +1145,10 @@ async function handleRequest(rctx, req, res, deps) {
   /**
    * 客户端运行时诊断上报。
    *
-   * 为什么放在**认证之前**：这一轮黑屏排查的根因之一就是「拿不到任何客户端证据」——
+   * 为什么也必须公开：这一轮黑屏排查的根因之一就是「拿不到任何客户端证据」——
    * 浏览器控制台的报错用户不方便抄，而如果问题恰恰出在认证/路径解析上，
-   * 放在认证之后就连日志都送不进来。这里只写诊断信息到本机文件，不含用户数据。
-   *
+   * 放在认证之后就连日志都送不进来。所以它在 isPublicPath 里声明为 anonymous。
+   * 这里只写诊断信息到本机文件，不读不写 Zotero 数据。
    * 写到 ~/.dsh-zotero-reader/client-log.jsonl，一行一条，方便直接读。
    */
   if (subPath === '/client-log') {
@@ -1140,13 +1192,16 @@ async function handleRequest(rctx, req, res, deps) {
     return sendJson(res, 200, { ok: true })
   }
 
-  // 插件路由不在宿主鉴权链上，必须自己判断
-  const rejection = rctx.connection?.requestRejection?.(req)
-  if (rejection !== undefined && rejection !== null && rejection !== false) {
-    sendJson(res, typeof rejection === 'number' ? rejection : 403, { error: 'unauthorized' })
-    return
-  }
-
+  /**
+   * 这里**不再**自己做鉴权。
+   *
+   * 旧版写法是 `rctx.connection?.requestRejection?.(req)`：0.2.x 里该方法存在，
+   * 0.3.0 已从 dsh-client-connection 彻底删除。而可选链会让它返回 undefined，
+   * 判断 `!== undefined` 永远不成立 —— 看起来在鉴权，实际上把所有请求都放行了。
+   * 现在策略声明在 register 的 `auth` 上（isPublicPath/authPolicyFor），
+   * 由宿主在进入 handler 前就拦下（deny→403，无 peer→503/401）。
+   * 走到这里说明已获准或命中公开路径。
+   */
   const url = new URL(req.url ?? '/', 'http://localhost')
   const sub = url.pathname.slice(ROUTE_PREFIX.length) || '/'
   const method = req.method ?? 'GET'
@@ -1578,7 +1633,20 @@ async function handleRequest(rctx, req, res, deps) {
             annotations: result.annotations,
             attachmentKey: result.attachmentKey ?? item.attachmentKey ?? null,
             canWrite,
-            writeBlockedReason: canWrite ? null : (probe.reason ?? cloud.reason ?? null),
+            /**
+             * 原因顺序：云端给了原因就用云端的。
+             *
+             * 原来是 `probe.reason ?? cloud.reason`（本地优先）。但本地通道不在时
+             * probe.reason **必定有值** —— 就是那句「连不上 127.0.0.1:23119 / 本地 API 未启用」，
+             * 于是云端失败的真实原因永远被盖住。实测复现：本地 Zotero 启动竞态期间
+             * 本地 API 还没起、同时云端 key 也已失效（/keys/current → 403 Invalid key），
+             * 界面只报「连不上本地服务，去勾那个设置」，而那个设置本来就是开的
+             * （prefs 里 httpServer.localAPI.enabled=true），真正该修的云端 key 一次都没被提示。
+             *
+             * 云端优先之后，本地原因仍在响应体的 localError 字段里（POST/DELETE 都带），
+             * 信息没丢，只是不再拿它盖住结论。
+             */
+            writeBlockedReason: canWrite ? null : (cloud.reason ?? probe.reason ?? null),
             colors: HIGHLIGHT_COLORS,
             via: 'local',
           })
@@ -2030,7 +2098,15 @@ async function handleRequest(rctx, req, res, deps) {
         sendJson(res, 400, { error: '没有选中文本' })
         return
       }
-      const out = await translateSelection(llmFacade(rctx), text, {
+      /**
+       * 会话 id 用于取「本会话当前模型」。
+       *
+       * 前端本来就在别的路由里带 `sessionId`（searched 那套），这里沿用同一个
+       * 来源：body 优先，其次 query。取不到不算错 —— 只是退回部署默认模型，
+       * 与本次改动之前的行为一致。
+       */
+      const sessionId = normalizeSessionId(body.sessionId ?? url.searchParams.get('sessionId'))
+      const out = await translateSelection(llmFacade(rctx, sessionId), text, {
         mode: body.mode === 'explain' ? 'explain' : 'translate',
         override: selectionOverride(deps.settings, body.mode === 'explain' ? 'explain' : 'translate'),
         // 档位序列来自设置（默认 off→low→模型默认）

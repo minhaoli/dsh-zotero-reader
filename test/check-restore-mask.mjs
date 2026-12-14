@@ -58,9 +58,29 @@ check('不需要遮的时候会清掉标记',
 
 /* ---------- ③ 揭开判据是「目标页画出来」 ---------- */
 
-const prIdx = src.indexOf("eventBus.on('pagerendered'")
-const unmaskInPr = src.indexOf('delete host.dataset.restoring', prIdx)
-check('在 pagerendered 里揭开', unmaskInPr > prIdx && unmaskInPr - prIdx < 1200)
+/**
+ * 定位「在 pagerendered 里揭开遮罩」这件事。
+ *
+ * 原写法取 `src.indexOf("eventBus.on('pagerendered'")` 的**第一次**命中，
+ * 再用它去比对 `delete host.dataset.restoring` 的相对距离。两个问题：
+ *   ① 文件里现有三处 pagerendered 监听（选择埋点约 906 行、揭开遮罩约 8670 行、
+ *      首屏揭幕约 9155 行），第一次命中根本不是揭开遮罩的那个；
+ *   ② `delete host.dataset.restoring` 也不止一处（另有一处在约 4920 行的清理逻辑里），
+ *      `indexOf` 取到的未必属于这个监听。
+ * 两处锚点都靠「第一次出现」，所以只要文件里多一个同名字符串，断言就会假失败。
+ *
+ * 改成按结构判定：找到那个监听，并确认它的**块内**（到下一个 `eventBus.on(` 或
+ * 1200 字符为界）确实包含删标记的语句。语义与原断言一致，但不再依赖出现顺序。
+ */
+const listenerNeedle = "eventBus.on('pagerendered'"
+const listenerStarts = []
+for (let i = src.indexOf(listenerNeedle); i >= 0; i = src.indexOf(listenerNeedle, i + 1)) listenerStarts.push(i)
+const unmaskInPr = listenerStarts.find((at) => {
+  const blockEnd = Math.min(at + 1200, src.length)
+  return src.slice(at, blockEnd).includes('delete host.dataset.restoring')
+})
+check('在 pagerendered 里揭开', unmaskInPr !== undefined,
+  '必须存在一个 pagerendered 监听，其回调体内直接删除 restoring 标记')
 
 check('揭开要求页号等于目标页',
   /e\.pageNumber === want/.test(src),

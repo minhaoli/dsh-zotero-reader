@@ -1,6 +1,6 @@
 {
   "name": "dsh-zotero-reader",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Zotero 伴读：在会话中识别 AI 搜出的文献，右侧栏打开本地 PDF，带页码问答 / 文档内查找 / 划词翻译（保留公式）/ 批注互通",
   "type": "module",
   "license": "MIT",
@@ -26,9 +26,6 @@
     "docs"
   ],
   "dsh": {
-    "engines": {
-      "dsh": ">=0.2.1"
-    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -59,5 +56,8 @@
     "zotero",
     "pdf",
     "paper-reader"
-  ]
+  ],
+  "engines": {
+    "dsh": ">=0.2.1 <0.4.0-0"
+  }
 }

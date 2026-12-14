@@ -2,6 +2,29 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 0.1.5
+
+兼容 DSH 0.3.0：鉴权从插件自己判断改成声明给宿主，版本约束摆回 DSH 实际读取的位置。
+
+### 修复
+
+- **鉴权静默失效（安全）**：`ctx.connection.requestRejection` 在 DSH 0.3.0 已被删除，
+  原代码用 `?.` 调它、再判断返回值非空即拒 —— 新版本下它恒为 `undefined`，
+  于是**所有请求都被放行**。改为在 `webServer.register` 上声明 `auth`：
+  `/vendor/*` 与 `/client-log` 为 `anonymous`，其余为 `required`，由宿主统一拦截。
+- **`/vendor/*` 与 `/client-log` 在 0.3.0 下会变 503**：这两条路径原本靠「先于鉴权处理」
+  实现公开，现在前缀路由必须显式声明 `anonymous`，否则 pdf.js 加载与诊断上报全部断掉。
+- **版本声明摆错位置**：`engines.dsh` 写在 `dsh.engines.dsh` 下，而 DSH 只读顶层
+  `engines.dsh`，等于没有声明。已移到顶层（`>=0.2.1 <0.4.0-0`）。
+- **工具 host 声明**：三个工具补上 `host: 'independent'`，远程 exec host 会话下不再以
+  `HOST_UNSUPPORTED` 拒绝（它们读的本来就是本机 Zotero 库，参数里也没有 host）。
+- **划词翻译改用本会话模型**：插件里留空 provider/model 时，原先读的是部署级默认
+  （`agentDefaultModel.currentSelection()` 只读配置项），换了会话顶部模型也不跟着变。
+  改为优先取 `agent.model.current()`（会话的 modelSelection 投影），拿不到才回退全局默认。
+  前端请求 `/selection` 时带上 `sessionId` 供宿主定位 agent。
+- **上游以块形式报错时不再静默**：`streamText` 原先只认 `text-delta`，路由/模型不存在、
+  额度用尽等以块给出的失败会让它返回空字符串、界面转完圈什么都没有。现在记录并抛出
+  上游错误详情，`selection:no-text` / `selection:upstream-error` 进诊断日志。
 ## 0.1.4
 
 阅读器补齐「找得到、连得上」：文档内查找与全文搜索、Zotero 云端 Web API 与批注的云端回退，同时把配置整体搬到 DSH 插件页，并删掉早已空转的整篇翻译后端。

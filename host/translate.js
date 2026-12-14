@@ -54,7 +54,39 @@ export function normalizeEfforts(value) {
 }
 
 export function pickSelection(ctx, override) {
+  /**
+   * 会话当前模型 —— 用户没在插件里指定 provider/model 时应当用这个。
+   *
+   * 为什么不能用 `agentDefaultModel.currentSelection()`：读宿主实现
+   * （`@deepseek-ai/dsh-agent-default-model` 的 `currentSelection()`）可以看到
+   * 它只读 `provider` / `model` 两个**配置项**，也就是部署级的全局默认值，
+   * 与「打开某个会话时在顶部选的模型」完全是两回事。于是插件留空时，
+   * 用户换到别的会话、换掉顶部模型，划词翻译依旧跑在那条写死的默认路由上。
+   *
+   * 真正的「本会话模型」在 Agent 上：`agent.model.current()`，它先读会话的
+   * modelSelection 投影（`pending ?? lastUsed`，即「下次要用」或「上次实际用过」），
+   * 两者都没有时才回落到部署默认。这正是用户要的语义，所以优先用它。
+   *
+   * 拿不到 agent 就返回 null，交给上层退回全局默认 —— 这条链路只发生在
+   * 宿主没注册 `agents` 服务、或本次请求没有可识别的会话时，不是常态。
+   */
+  const sessionSelection = () => {
+    try {
+      const agents = ctx.agents
+      const sessionId = ctx.sessionId
+      if (!agents || !sessionId) return null
+      const agent = typeof agents.get === 'function' ? agents.get(sessionId) : null
+      const sel = agent?.model?.current?.()
+      if (sel && sel.provider && sel.model) {
+        return { provider: sel.provider, model: sel.model, reasoningEffort: sel.reasoningEffort }
+      }
+    } catch { /* 服务形态不同或解析失败：当作没有，退回部署默认 */ }
+    return null
+  }
+
   const fallback = () => {
+    const fromSession = sessionSelection()
+    if (fromSession) return fromSession
     try {
       const sel = ctx.agentDefaultModel?.currentSelection?.()
       /**
@@ -91,17 +123,43 @@ export function pickSelection(ctx, override) {
  */
 const SELECTION_TIMEOUT_MS = 60_000
 
-async function streamText(ctx, params, timeoutMs = SELECTION_TIMEOUT_MS) {
+async function streamText(ctx, params, timeoutMs = SELECTION_TIMEOUT_MS, diag) {
   const ctrl = new AbortController()
   const timer = setTimeout(() => { try { ctrl.abort() } catch { /* ignore */ } }, timeoutMs)
   let out = ''
+  /**
+   * 非文本块的取样。
+   *
+   * 原来这里只认 `text-delta`，其余块一律丢弃 —— 于是上游回「路由不存在」
+   * 「模型不存在」「额度用尽」这类**以块形式给出的失败**时，整个函数安静地
+   * 返回空字符串，界面上就是转完圈什么都没有、连报错都没有。实测日志里
+   * `selection:empty` 三次齐发（off/low/default 各一次）就是这么来的。
+   *
+   * 现在把见过的非文本块类型记下来，并在结果为空时把第一条错误块的内容
+   * 提升成真正的异常，让上层能显示原因，而不是给用户一片空白。
+   */
+  const seen = new Set()
+  let errorBlock = null
   try {
     const stream = ctx.llm.stream({ ...params, signal: ctrl.signal })
     for await (const chunk of stream) {
-      if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string') out += chunk.text
+      if (!chunk || typeof chunk !== 'object') continue
+      if (chunk.type === 'text-delta' && typeof chunk.text === 'string') { out += chunk.text; continue }
+      if (typeof chunk.type === 'string') seen.add(chunk.type)
+      if (!errorBlock && (chunk.type === 'error' || chunk.type === 'stream-error' || chunk.error)) {
+        errorBlock = chunk
+      }
     }
   } finally {
     clearTimeout(timer)
+  }
+  if (!out && errorBlock) {
+    const detail = errorBlock.error?.message ?? errorBlock.error ?? errorBlock.message ?? errorBlock.text
+    diag?.({ event: 'selection:upstream-error', provider: params.provider, model: params.model, detail: String(detail ?? '').slice(0, 300), chunkTypes: [...seen].join(',') })
+    throw new Error(String(detail ?? '模型没有返回内容'))
+  }
+  if (!out && seen.size > 0) {
+    diag?.({ event: 'selection:no-text', provider: params.provider, model: params.model, chunkTypes: [...seen].join(',') })
   }
   return out.trim()
 }

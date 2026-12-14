@@ -20,7 +20,6 @@ function makeCtx() {
     inject: (deps, cb) => {
       const stub = {
         webServer: { register: (opts) => { registered.routes.push(opts); return () => {} } },
-        connection: { requestRejection: () => undefined },
         llm: { stream: async function* () { yield { type: 'text-delta', text: '' } } },
         agentDefaultModel: { currentSelection: () => ({ provider: 'stub', model: 'stub' }) },
       }

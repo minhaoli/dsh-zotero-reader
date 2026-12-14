@@ -61,7 +61,6 @@ function makeCtx({ llmCalls = [], session, editor } = {}) {
       cb({
         ...ctx,
         webServer: { register: (opts) => { registered.routes.push(opts); return () => {} } },
-        connection: { requestRejection: () => undefined },
         llm: {
           stream: (params) => {
             llmCalls.push(params)
