@@ -3545,7 +3545,7 @@ window.__ModuleLoader__.load({
        * 旧值，因此不会把上一次的自动消失带到下一次；重开时 effect 依赖变化会
        * 清掉旧定时器重新计时，不会叠加。
        */
-      const ASK_POP_AUTO_HIDE_MS = 3000
+      const ASK_POP_AUTO_HIDE_MS = 1500
       useEffect(() => {
         if (!pop || !pop.autoHideMs) return undefined
         const timer = setTimeout(() => setPop((prev) => (prev === pop ? null : prev)), pop.autoHideMs)
