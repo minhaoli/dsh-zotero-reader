@@ -1,10 +1,12 @@
 # dsh-zotero-reader — Zotero reader for DSH
 
-[中文](README.md) | **English**
+**中文** | [English](README.en.md)
+
+图文插件介绍（独立成篇，含截图）：[插件介绍与图文使用指南](docs/INTRO.zh.md) · [Illustrated introduction](docs/INTRO.md)
 
 Read the PDFs in your Zotero library right inside DSH — view the original in the right sidebar, get answers with clickable page numbers, translate or explain selected text, and write highlights and annotations back to Zotero. Most people need zero configuration: Zotero desktop installed with the library in the default location and a working model in DSH is all it takes.
 
-![PDF reader: the title bar and two rows of toolbar buttons (back to previous position, page navigation, zoom, reload, note, color palette, MinerU, outline, annotations, find, theme) above the paper's body text](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader.png)
+![PDF reader: the title bar and one row of toolbar buttons (back to previous position, page navigation, zoom, reload, note, color palette, MinerU, outline, annotations, find, theme) above the paper's body text](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader.png)
 
 ## Why
 
@@ -55,11 +57,12 @@ Use it to see which Zotero papers have a readable PDF, find them by collection, 
 
 **Sort icon `⇅`: change the order of the list**
 
-- It sits just right of the search box and left of the reload button `⟳`. Clicking it opens a drop-down menu that sorts by **Title / Author / Year / Journal**.
+- It sits just right of the search box and left of the reload button `⟳`. Clicking it opens a drop-down menu that sorts by **Title / Author / Year / Journal / Date added**.
 - Nothing is sorted by default: the list keeps Zotero's original order (most recently modified papers first in Zotero).
 - Clicking the currently selected field flips between ascending `↑` and descending `↓` (for example, Year ascending `↑` goes oldest to newest, and clicking it again becomes newest to oldest `↓`); the active row shows the arrow at its end. Clicking another field sorts by that field instead, carrying over the current direction (the first choice starts ascending).
 - Once a field is selected, "Clear sorting" appears at the bottom of the menu; click it to return to the default order.
 - Sorting only changes the display order and never changes anything in Zotero. The choice is saved on this machine and reused next time.
+- **Date added** is when the paper entered your Zotero library (the item's Date Added field), not its publication year. Sort descending to see recently added papers first; entries without this value sink to the bottom.
 
 **Reload button `⟳`: re-read the Zotero library**
 
@@ -76,15 +79,15 @@ Use it to see which Zotero papers have a readable PDF, find them by collection, 
 
 ### PDF reader toolbar
 
-Once you open a paper, the right side shows the PDF reader: a title bar and toolbar above, the PDF body below. The tools run from left to right; at the width of the screenshot they take two rows, and in a narrower pane they wrap further while keeping the same relative order.
+Once you open a paper, the right side shows the PDF reader: a title bar and toolbar above, the PDF body below. The tools run from left to right; at the width of the screenshot they fit on one row, and in a narrower pane they wrap while keeping the same relative order.
 
-![PDF reader: the title bar and two rows of tool buttons above the paper's body page](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader.png)
+![PDF reader: the title bar and one row of tool buttons above the paper's body page](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader.png)
 
-![Reader toolbar, unannotated: the first row holds back to previous position, previous page, page-number box, total pages, next page, zoom in, zoom out, fit width, reload PDF, note tool, a row of color swatches, MinerU, outline and annotations; the second row holds find in document and theme](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader-toolbar.png)
+![Reader toolbar, unannotated, left to right: back to previous position, previous page, page-number box, total pages, next page, zoom in, zoom out, fit width, reload PDF, note tool, a row of color swatches, MinerU, outline, annotations, find in document and theme](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader-toolbar.png)
 
-The annotated copy numbers every button: the first row reads 1–14 from left to right, and the second row is 15–16. (The numbers cover only the toolbar; the back `←` at the far left of the title bar is described after the table.)
+The annotated copy numbers every button from 1 to 16, left to right. (The numbers cover only the toolbar; the back `←` at the far left of the title bar is described after the table.)
 
-![Annotated reader toolbar: buttons in the first row are numbered 1 to 14 and the second row is numbered 15 find in document and 16 theme](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader-toolbar-annotated.png)
+![Annotated reader toolbar: one row of buttons numbered 1 to 16 from left to right, with 15 for find in document and 16 for theme](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader-toolbar-annotated.png)
 
 | No. | Name | What it does |
 |---|---|---|
@@ -113,6 +116,8 @@ At the far left of the title bar above the toolbar is `←`, which returns to th
 
 10 is the note tool on the permanent toolbar. Actions on selected text do not take toolbar space: when you drag-select text in the body, a small toolbar floats next to the selection. From left to right:
 
+![Selection toolbar: after you drag-select text in the reader, a dark toolbar floats beside the selection; from left to right it shows Translate, Explain and Ask, then a divider, Highlight (with a yellow swatch), Underline (with a yellow underline mark) and Note](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/selection-toolbar.png)
+
 | Button | What it does |
 |---|---|
 | Translate | Translates the selected passage and shows the result in a floating card; uses the current conversation's model by default. |
@@ -124,15 +129,24 @@ At the far left of the title bar above the toolbar is `←`, which returns to th
 
 Translate and Explain are the only two model actions here; they work on the selected passage. Writing annotations back (highlight, underline, note) needs Zotero 10+ with the local API enabled, and the first write must be allowed in Zotero's dialog; when the local write channel is unavailable and a cloud key is configured, writes fall back to the cloud. If writing is not possible, the three annotation buttons in the selection toolbar do not write anything; a pop-up explains why.
 
+**Hover preview: figures, equations and tables without leaving the page**
+
+- Rest the pointer for about half a second on an in-PDF link that points to a **figure, equation or table** (for example a "Fig 2." cross-reference) and a preview window floats beside it, drawing that region of the target page enlarged — no jump there and back required.
+- The window shows the target page as a continuous region scaled to the window width; you can scroll inside the window to look around the target. It is only a preview and never changes your current page or scroll position.
+- The preview follows the active theme (in dark mode the same inversion and colour-fringe cleanup is applied); move the pointer off the link and it disappears.
+- In-PDF links to other named destinations such as references do not use a bitmap: they show a text excerpt from the target plus "page N · destination name"; links to external addresses show the address. The plugin removes the browser's built-in link tooltip so two bubbles never stack on top of each other.
+
+![Hover preview: with the pointer resting on an in-PDF link that points to a figure, a rounded preview window floats beside the page and shows the paper's figure with its four labelled boxes; the window overlays the body text and scrolls on its own](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/link-hover-preview.png)
+
 ### Found here (`本次搜索`)
 
 Found here answers: **which papers did the assistant find for me in this conversation?** It lists only papers that the assistant's Zotero searches actually hit in the current conversation; papers you opened by hand that no search matched are not included. Records are isolated per conversation — another conversation has its own list.
 
-![Found here, empty state: among the three top tabs 本次搜索 is highlighted, and the centre reads "No Zotero papers searched in this conversation yet." in Chinese](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/session-search.png)
+![Found here: among the three top tabs 本次搜索 is highlighted; the toolbar on the right shows Remove records and the ⇅ sort icon; below is the list of papers found by the assistant's searches in this conversation, each row with title and authors, year, and journal](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/session-search.png)
 
 - **Empty state**: when no Zotero search has been run in this conversation yet, it shows "No Zotero papers searched in this conversation yet." (Chinese UI: 这次对话还没搜过 Zotero 文献。让 AI 搜一下，命中的文章会出现在这里。) Ask the assistant to search, and the hits will be listed here; click an entry to open it for reading.
-- **Sorting**: the same `⇅` icon sorts by Title / Author / Year / Journal; clicking the active field switches between ascending `↑` and descending `↓`, and "Clear sorting" appears at the bottom once a field is chosen. It shares the same sort setting with the Library tab. Because this tab has no search row, `⇅` sits at the far left of the record toolbar next to "Remove records".
-- **No search box and no separate refresh button**: this tab's toolbar only holds the sort icon `⇅` and "Remove records". The list is read again every time you switch to Found here, and it reloads automatically after you remove records — there is no refresh button to look for.
+- **Sorting**: the same `⇅` icon sits at the far right of the toolbar, right after the "Remove records" button. It sorts by Title / Author / Year / Journal / Date added / Search time; clicking the active field switches between ascending `↑` and descending `↓`, and "Clear sorting" appears at the bottom once a field is chosen. It shares the same field and direction choice with the Library tab. **Search time** is when the assistant's search hit the paper in this conversation and put it on this list: descending puts the most recently found papers first, and older records without a timestamp sink to the bottom.
+- **No search box and no separate refresh button**: this tab's toolbar holds only "Remove records" and the sort icon `⇅`. The list is read again every time you switch to Found here, and it reloads automatically after you remove records — there is no refresh button to look for.
 
 **Removing records: clears this list only, never the Zotero library**
 
@@ -197,7 +211,7 @@ API keys are stored as **environment variable names**; the values live in `~/.ds
 | `cloudUserID` | empty (auto-detected) | optional | Zotero cloud userID; usually leave empty |
 | `embeddingApiKeyEnv` | `SILICONFLOW_API_KEY` | reserved, unused in this version | Environment variable name for the embedding key |
 | `features.translate` / `features.explain` | empty (follow the conversation model) | optional | Fixed `provider` + `model` for selection translation / explanation; takes effect only when both are filled |
-| `translateEfforts` | `['off', 'low', null]` | optional (advanced) | Reasoning effort order tried for translation and explanation |
+
 
 ### Writing annotations
 
