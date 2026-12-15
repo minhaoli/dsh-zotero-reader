@@ -232,12 +232,11 @@ boot(makeLlm({
     /fetchJson\(`\$\{API\}\/models`\)[\s\S]{0,400}?\.catch\(/.test(src))
   check('provider 使用 datalist 可手输',
     src.includes("list: 'zr-cfg-provider-options'") && src.includes('zr-cfg-model-options-'))
-  check('档位用 input + datalist（始终可选、可手输）',
-    src.includes('list: listId')
-    && src.includes("h('datalist', { key: 'effort-options', id: listId }")
-    && src.includes('zr-cfg-effort-options-'))
-  check('datalist 第一项是空值的「模型默认」',
-    /h\('option', \{ value: '' \}, t\('cfgEffortModelDefault'\)\)/.test(src))
+  // 单功能的推理档位输入框已按评审移除（值不会进入模型请求）；档位尝试只在高级选项以逗号文本编辑。
+  check('设置页不再渲染单功能的 reasoningEffort 输入框',
+    !src.includes('zr-cfg-effort-options-') && !src.includes("setFeature(name, 'reasoningEffort'"))
+  check('高级选项保留翻译档位回退序列编辑（translateEfforts → textToEfforts）',
+    src.includes('translateEfforts: textToEfforts(effortsText') && src.includes("t('cfgEffortsHint')"))
   const fallbackMatch = /const EFFORT_FALLBACKS = (\[[^\]]*\])/.exec(src)
   let fallback = []
   try {
@@ -248,11 +247,9 @@ boot(makeLlm({
   check('兜底档位非空且按 canonical 顺序覆盖 DSH 已知档位',
     JSON.stringify(fallback) === JSON.stringify(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']),
     JSON.stringify(fallback))
-  check('档位读目录内联 reasoning（不再逐模型打 /model-info）',
-    src.includes('modelInfoOf') && src.includes('modelInfoOf(provider, model)?.reasoning?.efforts')
-    && !src.includes('`${API}/model-info'))
-  check('兜底时给出明确说明（不是看起来权威的列表）',
-    src.includes("t('effortFallbackNote')") && src.includes("t('effortUnsupportedNote')"))
+  check('设置页不再请求 /model-info，也不再展示单功能档位兜底说明',
+    !src.includes('`${API}/model-info')
+    && !src.includes("t('effortFallbackNote')") && !src.includes("t('effortUnsupportedNote')"))
 }
 
 const failed = results.filter((r) => !r.ok).length

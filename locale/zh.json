@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Zotero 伴读",
-    "description": "在会话里识别 AI 搜到的 Zotero 文献，右侧栏直接打开本地 PDF；回答带可点页码、一键中文版、划词翻译保留公式。",
+    "description": "在 DSH 里直接读你 Zotero 库里的 PDF——右侧栏看原文，问答带可点页码，划词翻译或解释，高亮与批注还能写回 Zotero。",
     "detail": "docs/DETAIL.zh.md"
   },
   "reader": {
@@ -16,14 +16,6 @@
     "zoomOut": "缩小",
     "fitWidth": "适应宽度",
     "reloadPdf": "刷新当前 PDF",
-    "translateAll": "一键中文版",
-    "translateAllRunning": "正在翻译 {{done}}/{{total}}",
-    "modeOriginal": "原文",
-    "modeBilingual": "中英对照",
-    "modeChinese": "纯中文",
-    "exportChinese": "导出纯中文 PDF",
-    "exportBilingual": "导出中英对照 PDF",
-    "exportRunning": "正在生成…",
     "translateSelection": "译",
     "askSelection": "问",
     "noteSelection": "笔记",
@@ -34,12 +26,24 @@
     "sourceMineruCloud": "云端 MinerU",
     "needConfig": "此功能需要先在设置里配置",
     "close": "关闭",
-    "clearHighlight": "取消高亮"
+    "themeLight": "亮",
+    "themeDark": "暗",
+    "themeWarm": "暖",
+    "themeSystem": "跟随系统",
+    "themeSwitchHint": "主题：{{theme}}（点击切换）",
+    "clearHighlight": "取消高亮",
+    "sortLabel": "排序",
+    "sortAuthor": "作者",
+    "sortYear": "年份",
+    "sortTitle": "标题",
+    "sortPublication": "期刊",
+    "sortAsc": "升序",
+    "sortDesc": "降序",
+    "sortHint": "按标题、作者、年份或期刊排序",
+    "sortClear": "清除排序"
   },
   "config": {
-    "catalogLoading": "正在读取服务商/模型目录（每个模型查询一次推理档位）…",
-    "catalogFailures": "以下服务商读取模型目录失败：",
-    "effortFallbackNote": "该模型未公布推理档位，下面是通用档位名，可能不被上游接受。",
-    "effortUnsupportedNote": "当前填写的“{{effort}}”不在该模型公布的档位里，上游可能拒绝。"
+    "catalogLoading": "正在读取可用模型目录…",
+    "catalogFailures": "以下服务商读取模型目录失败："
   }
 }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Zotero Paper Reader",
-    "description": "Detects Zotero papers found in conversation and opens their local PDF in the right sidebar, with page-linked answers, one-click Chinese, and selection translation that preserves formulas.",
+    "description": "Read the PDFs in your Zotero library right inside DSH — open the original in the sidebar, get answers with clickable page numbers, translate or explain selected text, and write highlights and notes back to Zotero.",
     "detail": "docs/DETAIL.md"
   },
   "reader": {
@@ -16,14 +16,6 @@
     "zoomOut": "Zoom out",
     "fitWidth": "Fit width",
     "reloadPdf": "Reload PDF",
-    "translateAll": "Chinese version",
-    "translateAllRunning": "Translating {{done}}/{{total}}",
-    "modeOriginal": "Original",
-    "modeBilingual": "Bilingual",
-    "modeChinese": "Chinese",
-    "exportChinese": "Export Chinese PDF",
-    "exportBilingual": "Export bilingual PDF",
-    "exportRunning": "Generating…",
     "translateSelection": "Translate",
     "askSelection": "Ask",
     "noteSelection": "Note",
@@ -34,12 +26,24 @@
     "sourceMineruCloud": "Cloud MinerU",
     "needConfig": "Configure this in settings first",
     "close": "Close",
-    "clearHighlight": "Clear highlight"
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeWarm": "Warm",
+    "themeSystem": "System",
+    "themeSwitchHint": "Theme: {{theme}} (click to switch)",
+    "clearHighlight": "Clear highlight",
+    "sortLabel": "Sort",
+    "sortAuthor": "Author",
+    "sortYear": "Year",
+    "sortTitle": "Title",
+    "sortPublication": "Journal",
+    "sortAsc": "Ascending",
+    "sortDesc": "Descending",
+    "sortHint": "Sort by title, author, year, or journal",
+    "sortClear": "Clear sorting"
   },
   "config": {
-    "catalogLoading": "Reading the provider/model catalog (one reasoning probe per model)…",
-    "catalogFailures": "These providers failed to list their models:",
-    "effortFallbackNote": "This model publishes no reasoning levels; the names below are generic and may be rejected upstream.",
-    "effortUnsupportedNote": "The configured “{{effort}}” is not among the levels this model publishes; upstream may reject it."
+    "catalogLoading": "Loading the available model catalog…",
+    "catalogFailures": "These providers failed to list their models:"
   }
 }

@@ -147,13 +147,16 @@ check('失败的 provider 不出现在 providers / models',
 
 /* client 主路径：读目录内联 reasoning；兜底只给没公布的模型，并有明确文案 */
 const clientSrc = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-check('client 从目录读 reasoning',
-  clientSrc.includes('modelInfoOf(provider, model)?.reasoning?.efforts'))
+// 设置页已移除单功能推理档位输入：不再读取目录内联 reasoning、不再展示兜底文案，
+// 推理档位只通过高级选项的 translateEfforts 回退序列调节（由 host 逐档尝试）。
 check('client 不再逐模型请求 /model-info',
   !clientSrc.includes('`${API}/model-info'))
-check('兜底文案存在（区分真档位与通用名）',
-  clientSrc.includes("effortFallbackNote: '该模型未公布推理档位")
-  && clientSrc.includes("effortFallbackNote: 'This model publishes no reasoning levels"))
+check('client 不再读目录内联 reasoning（单功能档位输入已移除）',
+  !clientSrc.includes('modelInfoOf') && !clientSrc.includes('effortOptionsOf'))
+check('client 不再展示推理档位兜底文案',
+  !clientSrc.includes('effortFallbackNote') && !clientSrc.includes('effortUnsupportedNote'))
+check('client 仍保留高级选项的档位回退序列编辑',
+  clientSrc.includes('translateEfforts: textToEfforts(effortsText') && clientSrc.includes("t('cfgEffortsHint')"))
 
 const failed = results.filter((r2) => !r2.ok).length
 console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}（共 ${results.length} 项）`)

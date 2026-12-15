@@ -61,8 +61,14 @@ check('全选框支持半选（indeterminate）', /el\.indeterminate = somePicke
 check('删除按钮显示选中数量', /searchedRemove: '从本次搜索移除 \(\{\{n\}\}\)'/.test(clientSrc))
 check('删除按钮在 0 选中时禁用', /disabled: pickedCount === 0 \|\| removing/.test(clientSrc))
 check('切 tab / 换搜索词时清空选中', /setPickedKeys\(new Set\(\)\)[\s\S]{0,120}\}, \[tab, debounced\]/.test(clientSrc))
+/* searched 列表现在按派生数组渲染（sortedItems 由 sortLibItems(state.items, sort) 得到，
+   原始 state.items 顺序不变，勾选/全选/移除仍按 key 工作）。 */
 check('searched 分支用的是专用渲染（不影响 library 树的 renderItem）',
-  /state\.items\.map\(renderSearchedItem\)/.test(clientSrc))
+  /sortedItems\.map\(renderSearchedItem\)/.test(clientSrc))
+check('searched 排序只作用于派生数组（不改 state.items 原始顺序）',
+  /const sortedItems = sortLibItems\(state\.items, sort\)/.test(clientSrc)
+  && /const allKeys = state\.items\.map\(\(item\) => item\.key\)/.test(clientSrc)
+  && !/state\.items\.(?:sort|reverse|splice)\(/.test(clientSrc))
 
 /* ---------------- 语义：不能让人以为在删文献 ---------------- */
 check('按钮文案点明「从本次搜索移除」', clientSrc.includes('从本次搜索移除'))

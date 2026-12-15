@@ -94,6 +94,11 @@ window.__ModuleLoader__.load({
 
     const zh = {
       title: 'Zotero',
+      themeLight: '亮',
+      themeDark: '暗',
+      themeWarm: '暖',
+      themeSystem: '跟随系统',
+      themeSwitchHint: '主题：{{theme}}（点击切换）',
       pdfTab: 'Zotero',
       guideDesc: '浏览 Zotero 全部文献，或回到本次对话搜过的文章',
       tabLibrary: '全部文献库',
@@ -109,6 +114,15 @@ window.__ModuleLoader__.load({
       cancel: '取消',
       uncategorized: '未分类',
       libStat: '共 {{total}} 篇有 PDF',
+      sortLabel: '排序',
+      sortAuthor: '作者',
+      sortYear: '年份',
+      sortTitle: '标题',
+      sortPublication: '期刊',
+      sortAsc: '升序',
+      sortDesc: '降序',
+      sortHint: '按标题、作者、年份或期刊排序',
+      sortClear: '清除排序',
       empty: '让 AI 搜索你的 Zotero 文献，搜到的文章会出现在这里；点一篇即可开始阅读。',
       browse: '浏览文献库',
       searchPlaceholder: '搜索标题、作者、期刊…',
@@ -191,6 +205,8 @@ window.__ModuleLoader__.load({
       testing: '测试中…',
       testOk: '连接正常',
       testFail: '连接失败',
+      cfgMineruCloudTestOk: '已读到 token；是否能解析要到首次使用时才验证',
+      cfgMineruTestHint: '测试的是已保存的设置',
       saving: '保存中…',
       dataDirLabel: '数据目录',
       refresh: '刷新',
@@ -204,59 +220,116 @@ window.__ModuleLoader__.load({
       papersEmpty: '还没有打开任何 PDF。到「Zotero」栏里点一篇，它就会出现在这里。',
       closePaper: '关闭这篇',
       /* ---------------- 插件页配置（配置入口统一到侧栏「插件」） ---------------- */
-      configSummary: 'Zotero 伴读：MinerU、Zotero 路径、云端 key 与模型覆盖',
-      configIntro: '这些值保存在当前 profile 的 Cordis 配置里；保存后宿主会重载插件使其生效。',
-      saveConfig: '保存配置',
-      discardChanges: '放弃修改',
-      configSaved: '已保存；宿主正在重载插件，稍等片刻生效。',
-      localKeyNone: '未授权 —— 首次写入批注时 Zotero 会弹一次授权框',
-      localKeyReady: '已授权（保存于 {{date}}，Zotero 实例匹配）',
-      localKeyMismatch: '已保存授权（{{date}}），但与当前 Zotero 实例不匹配；首次写入时会重新请求',
-      localKeyUnknown: '已授权（保存于 {{date}}）；当前没探测到 Zotero，实例是否匹配未知',
-      cfgZotero: 'Zotero',
-      cfgZoteroDataDir: 'Zotero 数据目录',
-      cfgZoteroDataDirPlaceholder: '留空自动探测',
-      cfgZoteroDataDirHint: '指向包含 zotero.sqlite 的目录；留空按常见位置自动找。',
-      cfgDataDir: '插件数据目录',
-      cfgDataDirHint: '缓存与本地授权 key 的存放位置；留空用 ~/.dsh-zotero-reader。',
-      cfgResolvedDataDir: '当前实际使用',
-      cfgLocalKey: '本地授权',
-      cfgCloud: 'Zotero 云端 Web API',
-      cfgCloudHint: '用于云端文献列表与云端批注；与本地授权（写入批注时自动申请）是两套凭据。',
-      cfgCloudUserID: '云端 userID',
-      cfgCloudUserIDPlaceholder: '数字 ID（可在同一页面看到）',
-      cfgCloudUserIDHint: '填了 key 后也可以由 /cloud/status 探测出来，再填到这里。',
       nav: 'Zotero 伴读',
       configTitle: 'Zotero 伴读设置',
-      configSubtitle: '数据目录、MinerU 解析与各功能的默认模型；保存后随插件重载生效。',
-      cfgModels: '模型覆盖',
-      cfgModelsHint: '三项都留空表示跟随会话当前模型；只覆盖填写的项。服务商下拉只列当前 Host 上已配置（能列出模型）的服务商，其余可直接手输。',
-      catalogLoading: '正在读取服务商/模型目录（每个模型查询一次推理档位）…',
+      configSubtitle: '默认就能读本地 PDF、按页问答、划词翻译。只有扫描件、云端批注，或想固定用别的模型时，才需要改下面的可选项。',
+      configSummary: 'Zotero 伴读：MinerU、Zotero 路径、云端 key 与模型覆盖',
+      configIntro: '这里没有必填项。改完点底部「保存」，插件会自动重新加载，几秒后生效。密钥本身不填在这里，只填它所在的环境变量名。',
+      saveConfig: '保存并生效',
+      discardChanges: '放弃修改',
+      configSaved: '已保存；宿主正在重载插件，稍等片刻生效。',
+      configDirty: '有未保存的改动，点「保存并生效」后应用',
+      localKeyNone: '尚未授权 —— 不影响读论文；第一次写批注时 Zotero 会弹一次授权框',
+      localKeyReady: '已授权（保存于 {{date}}，与当前 Zotero 实例匹配）',
+      localKeyMismatch: '已保存授权（{{date}}），但与当前 Zotero 实例不匹配；首次写入时会重新请求授权',
+      localKeyUnknown: '已保存授权（保存于 {{date}}）；当前没探测到 Zotero，无法确认是否为同一实例',
+      cfgStart: '开始使用',
+      cfgStartDesc: '先确认这几项；下面的可选项只有需要时才改。',
+      cfgCheckZotero: 'Zotero 本地库',
+      cfgCheckLibraryChecking: '正在检查本地库…',
+      cfgCheckLibraryOk: '✓ 已找到 · {{items}} 篇文献，{{withPdf}} 篇有 PDF',
+      cfgCheckLibraryMissing: '没找到：请在下方「Zotero 本地库」填数据目录',
+      cfgCheckWriteOk: '✓ 已授权，可以写回批注',
+      cfgCheckWriteNone: '读论文不受影响，第一次写批注时 Zotero 会弹窗询问',
+      cfgCheckWriteOther: '已保存授权，但当前 Zotero 实例还没确认；首次写入时可能会再询问',
+      cfgCheckModelChecking: '正在检查可用模型…',
+      cfgCheckModelOk: '✓ 已就绪 · 翻译和解释默认跟随当前会话模型',
+      cfgCheckModelMissing: '未检测到可用模型：请先在 DSH 里配置模型服务商',
+      cfgCheckMineruOff: '未开启（普通 PDF 不需要）',
+      cfgCheckMineruLocal: '已开启 · 本地服务',
+      cfgCheckMineruCloud: '已开启 · 云端 API',
+      cfgCheckCloudOff: '未配置（可选）',
+      cfgCheckCloudOn: '已读到 key，本地读不到或写不了批注时会自动改用',
+      cfgCheckStep: '打开右侧栏「Zotero」标签浏览文献，或对助手说：帮我搜 Zotero 里关于……的论文',
+      cfgBadgeCheck: '必查 · 通常自动',
+      cfgBadgeOptional: '可选',
+      cfgBadgeDefault: '默认即可',
+      cfgBadgeReserved: '预留 · 暂未使用',
+      cfgSummaryFollow: '跟随当前会话',
+      cfgSummaryPick: '已指定模型',
+      cfgSummaryPartial: '只填了一项 · 仍跟随当前会话',
+      cfgSummaryMineruOff: '已关闭 · 普通 PDF 不需要',
+      cfgSummaryMineruLocal: '本地服务',
+      cfgSummaryMineruCloud: '云端 API',
+      cfgSummaryCloudOn: '已读到 key',
+      cfgSummaryCloudOff: '未配置 · 可选',
+      cfgZotero: 'Zotero 本地库',
+      cfgZoteroDesc: '直接读取这台电脑上的 Zotero 资料库，不会修改你的 Zotero 数据。装在默认位置时什么都不用填。',
+      cfgZoteroDataDir: 'Zotero 数据目录',
+      cfgZoteroDataDirPlaceholder: '留空自动查找（推荐）',
+      cfgZoteroDataDirHint: '不知道填什么就先留空。自动找不到或提示目录无效时，填 Zotero「设置 → 高级 → 文件和文件夹 → 数据存储位置」显示的文件夹，里面应有 `zotero.sqlite`。',
+      cfgLocalKey: '写回批注的授权',
+      cfgModels: '翻译与解释用哪个模型',
+      cfgModelsHint: '什么都不填，划词翻译和解释就使用当前会话顶部选中的模型，推荐保持默认。只有想固定用另一个模型时，才在对应功能里同时选择服务商和模型。',
+      catalogLoading: '正在读取可用模型目录…',
       catalogFailures: '以下服务商读取模型目录失败：',
-      effortFallbackNote: '该模型未公布推理档位，下面是通用档位名，可能不被上游接受。',
-      effortUnsupportedNote: '当前填写的“{{effort}}”不在该模型公布的档位里，上游可能拒绝。',
       featureTranslate: '划词翻译',
       featureExplain: '解释',
-      featureAsk: '提问',
-      cfgProviderPlaceholder: 'provider',
-      cfgModelPlaceholder: 'model',
-      cfgEffortPlaceholder: '推理档位',
-      cfgEffortModelDefault: '（模型默认）',
-      cfgTranslate: '翻译',
-      cfgEfforts: '推理档位回退序列',
-      cfgEffortsHint: '逗号分隔，按顺序尝试；{{default}} 表示模型默认。例如 off, low, {{default}}',
+      cfgFeatureFollow: '跟随当前会话',
+      cfgFeaturePick: '指定模型',
+      cfgFeaturePartialHint: '只填一项不会生效，仍跟随当前会话；请同时选择服务商和模型。',
+      cfgColumnProvider: '服务商',
+      cfgColumnModel: '模型',
+      cfgProviderPlaceholder: '选择或输入服务商',
+      cfgModelPlaceholder: '选择或输入模型',
+      mineruTitle: '扫描件与公式乱码修复（MinerU 增强）',
+      mineruHint: '普通 PDF 自带文字层，不需要 MinerU。只有扫描件（选不中文字）或公式被拆得乱七八糟时，才需要开启它重新解析。这是可选增强，不开也能正常读论文。',
+      mineruNone: '关闭（默认）',
+      mineruNoneDesc: '直接使用 PDF 自带的文字，速度最快；普通论文保持这一项即可',
+      mineruLocal: '本地 MinerU 服务',
+      mineruLocalDesc: '需要你先在本机安装并启动 MinerU 服务；适合已经装好的人',
+      mineruCloud: '云端 MinerU API',
+      mineruCloudDesc: '不用本地安装；需要到 mineru.net 申请 API token，按其规则计费',
+      mineruLocalUrl: '本地服务地址',
+      cfgMineruLocalUrlHint: '默认 http://127.0.0.1:8000；只有改了 MinerU 端口或部署在别处时才需要改。',
+      cfgMineruTokenEnv: 'MinerU token 变量名',
+      cfgMineruTokenHelp: '在 mineru.net 申请 token，在 ~/.dsh/.env 加一行 MINERU_API_TOKEN=你的token，保存后重启 DSH。这里保持默认变量名即可。',
+      mineruAuto: '扫到扫描件时自动改用 MinerU',
+      cfgMineruAutoHint: '默认开启，仅在上面选了本地服务或云端 API 时生效。',
+      testConnection: '测试连接',
+      testing: '测试中…',
+      testOk: '连接正常',
+      testFail: '连接失败',
+      cfgMineruCloudTestOk: '已读到 token；是否能解析要到首次使用时才验证',
+      cfgMineruTestHint: '测试的是已保存的设置',
+      cfgCloud: '云端批注（Zotero Web API）',
+      cfgCloudHint: '可选备用通道：当本机读不到 Zotero 库，或本地无法写入批注时，插件改用 Zotero 官方云端 API 读写批注。本地一切正常时不需要配置。它用的是 zotero.org 的 API key，与「写回批注的授权」不是同一个 key。',
+      cfgCloudKeyEnv: 'Zotero 云端 key 变量名',
+      cfgCloudKeyHelp: '获取：打开 zotero.org/settings/keys → Create new key；需要云端写批注就勾选 Allow write access。把 key 写进 ~/.dsh/.env：ZOTERO_API_KEY=你的key，保存后重启 DSH。这里填变量名，不是 key 本身。',
+      cfgCloudUserID: '云端 userID',
+      cfgCloudUserIDPlaceholder: '留空自动识别（推荐）',
+      cfgCloudUserIDHint: '留空即可，读到 key 后插件会自动识别你的账号。只有自动识别失败时才需要手填：打开 zotero.org/settings/keys，页面顶部那串数字就是 userID（只填数字）。',
+      cfgEnvPresent: '✓ 已读到环境变量 {{name}} 的密钥（不显示内容）',
+      cfgEnvAbsent: '未读到：请在 ~/.dsh/.env 添加一行 {{name}}=你的密钥，保存后重启 DSH。',
+      cfgEnvNoName: '留空会使用默认变量名；不确定就保留输入框里的默认值。',
+      cfgEnvUnsaved: '变量名有改动 —— 保存后才会按新的变量名读取密钥',
+      cfgAdvanced: '高级选项',
+      cfgAdvancedDesc: '以下通常不需要改。',
+      cfgDataDir: '插件缓存目录',
+      cfgDataDirHint: '存放缓存、搜索记录和批注授权。一般不用改；留空用 ~/.dsh-zotero-reader。',
+      cfgResolvedDataDir: '当前实际使用',
+      cfgEfforts: '翻译和解释的尝试档位',
+      cfgEffortsHint: '一般不用改。翻译和解释会按这个顺序逐个尝试推理档位直到成功；只有翻译报错、返回空白或明显变慢时才调整。逗号分隔，「默认」代表不指定档位、交给模型。',
       effortDefaultToken: '默认',
-      cfgSecrets: 'API 凭据（环境变量名）',
-      cfgSecretsHint: '这里只填变量名，key 的值放在 ~/.dsh/.env（DSH 启动时加载）。本页不会显示、也不会保存明文。',
-      cfgMineruTokenEnv: 'MinerU token 环境变量',
-      cfgCloudKeyEnv: 'Zotero 云端 key 环境变量',
-      cfgEmbeddingKeyEnv: 'Embedding key 环境变量',
-      cfgEnvPresent: '已读到 `{{name}}`（长度 {{len}}）',
-      cfgEnvAbsent: '未设置 —— 请在 ~/.dsh/.env 里添加 `{{name}}=你的key`',
-      cfgEnvNoName: '未填写变量名，将不会读取任何 key',
+      cfgEmbeddingKeyEnv: '向量检索密钥的环境变量名（预留，当前版本未使用）',
     }
     const en = {
       title: 'Zotero Paper Reader',
+      themeLight: 'Light',
+      themeDark: 'Dark',
+      themeWarm: 'Warm',
+      themeSystem: 'System',
+      themeSwitchHint: 'Theme: {{theme}} (click to switch)',
       pdfTab: 'Paper',
       guideDesc: 'Browse the whole Zotero library, or return to papers found in this conversation',
       tabLibrary: 'Library',
@@ -272,6 +345,15 @@ window.__ModuleLoader__.load({
       cancel: 'Cancel',
       uncategorized: 'Uncategorized',
       libStat: '{{total}} papers with PDF',
+      sortLabel: 'Sort',
+      sortAuthor: 'Author',
+      sortYear: 'Year',
+      sortTitle: 'Title',
+      sortPublication: 'Journal',
+      sortAsc: 'Ascending',
+      sortDesc: 'Descending',
+      sortHint: 'Sort by title, author, year, or journal',
+      sortClear: 'Clear sorting',
       empty: 'Ask the assistant to search your Zotero library; results appear here. Click one to read.',
       browse: 'Browse library',
       searchPlaceholder: 'Search title, author, journal…',
@@ -353,6 +435,8 @@ window.__ModuleLoader__.load({
       testing: 'Testing…',
       testOk: 'Connection OK',
       testFail: 'Connection failed',
+      cfgMineruCloudTestOk: 'Token found; whether parsing works will only be verified on first use',
+      cfgMineruTestHint: 'Tests the saved settings',
       saving: 'Saving…',
       dataDirLabel: 'Data directory',
       refresh: 'Refresh',
@@ -366,57 +450,110 @@ window.__ModuleLoader__.load({
       papersEmpty: 'No PDF opened yet. Pick one in the Zotero tab and it shows up here.',
       closePaper: 'Close this paper',
       /* ------------------- Plugin-page configuration ------------------- */
-      configSummary: 'Zotero Paper Reader: MinerU, Zotero paths, cloud API key and model overrides',
-      configIntro: 'These values live in the current profile Cordis config; the host reloads the plugin after you save.',
-      saveConfig: 'Save configuration',
-      discardChanges: 'Discard changes',
-      configSaved: 'Saved. The host is reloading the plugin; changes apply shortly.',
-      localKeyNone: 'Not authorized — Zotero asks once on the first annotation write',
-      localKeyReady: 'Authorized (saved {{date}}, Zotero instance matches)',
-      localKeyMismatch: 'Authorization saved {{date}}, but it does not match the current Zotero instance; it will be requested again on the first write',
-      localKeyUnknown: 'Authorized (saved {{date}}); Zotero is not reachable right now, so the instance match is unknown',
-      cfgZotero: 'Zotero',
-      cfgZoteroDataDir: 'Zotero data directory',
-      cfgZoteroDataDirPlaceholder: 'Leave empty to auto-detect',
-      cfgZoteroDataDirHint: 'Directory containing zotero.sqlite; leave empty to search the usual locations.',
-      cfgDataDir: 'Plugin data directory',
-      cfgDataDirHint: 'Where caches and the local authorization key live; leave empty for ~/.dsh-zotero-reader.',
-      cfgResolvedDataDir: 'In use',
-      cfgLocalKey: 'Local authorization',
-      cfgCloud: 'Zotero cloud Web API',
-      cfgCloudHint: 'Used for cloud libraries and cloud annotations; separate from the local key requested when writing annotations.',
-      cfgCloudUserID: 'Cloud userID',
-      cfgCloudUserIDPlaceholder: 'Numeric ID (shown on the same page)',
-      cfgCloudUserIDHint: 'The /cloud/status probe can discover it once the key is set; paste it here.',
       nav: 'Zotero Paper Reader',
       configTitle: 'Zotero Paper Reader settings',
-      configSubtitle: 'Data directories, MinerU parsing and per-feature default models. Saved changes apply when the plugin reloads.',
-      cfgModels: 'Model overrides',
-      cfgModelsHint: 'Leave all three empty to follow the session model; only filled entries override. The provider list shows only providers configured on this Host (the ones that list models); type any other id by hand.',
-      catalogLoading: 'Reading the provider/model catalog (one reasoning probe per model)…',
+      configSubtitle: 'Local PDF reading, page-aware Q&A and selection translation work out of the box. Only scans, cloud annotations or pinning a different model need anything below.',
+      configSummary: 'Zotero Paper Reader: MinerU, Zotero paths, cloud API key and model overrides',
+      configIntro: 'Nothing here is required. Change what you need, then click Save at the bottom: the plugin reloads automatically and the change takes effect in a few seconds. Never paste a key here — only the name of the environment variable that holds it.',
+      saveConfig: 'Save and apply',
+      discardChanges: 'Discard changes',
+      configSaved: 'Saved. The host is reloading the plugin; changes apply shortly.',
+      configDirty: 'You have unsaved changes — click Save and apply',
+      localKeyNone: 'Not authorized yet — reading papers is unaffected; Zotero asks once on the first annotation write',
+      localKeyReady: 'Authorized (saved {{date}}); matches the current Zotero instance',
+      localKeyMismatch: 'Authorization saved {{date}}, but it does not match the current Zotero instance; authorization will be requested again on the first write',
+      localKeyUnknown: 'Authorization saved ({{date}}); Zotero is not reachable right now, so we cannot confirm it is the same instance',
+      cfgStart: 'Getting started',
+      cfgStartDesc: 'Check these first. Everything below is optional.',
+      cfgCheckZotero: 'Zotero library',
+      cfgCheckLibraryChecking: 'Checking your library…',
+      cfgCheckLibraryOk: '✓ Found · {{items}} papers, {{withPdf}} with PDFs',
+      cfgCheckLibraryMissing: 'Not found: enter your data folder under Zotero library below',
+      cfgCheckWriteOk: '✓ Authorized — annotations can be written back',
+      cfgCheckWriteNone: 'Reading is unaffected. Zotero will ask the first time you write an annotation',
+      cfgCheckWriteOther: 'Authorization saved, but the current Zotero instance is not confirmed yet; it may ask again on the first write',
+      cfgCheckModelChecking: 'Checking available models…',
+      cfgCheckModelOk: '✓ Ready · translation and explanation follow the session model by default',
+      cfgCheckModelMissing: 'No models available: set up a model provider in DSH first',
+      cfgCheckMineruOff: 'Off (regular PDFs do not need it)',
+      cfgCheckMineruLocal: 'On · local service',
+      cfgCheckMineruCloud: 'On · cloud API',
+      cfgCheckCloudOff: 'Not configured (optional)',
+      cfgCheckCloudOn: 'Key found — used only when annotations cannot be read or written locally',
+      cfgCheckStep: 'Open the Zotero tab on the right to browse your library, or ask the assistant: find papers in Zotero about …',
+      cfgBadgeCheck: 'Needed · usually automatic',
+      cfgBadgeOptional: 'Optional',
+      cfgBadgeDefault: 'Defaults work',
+      cfgBadgeReserved: 'Reserved · not used yet',
+      cfgSummaryFollow: 'Following the session',
+      cfgSummaryPick: 'Custom model',
+      cfgSummaryPartial: 'Only one field filled · still follows the session',
+      cfgSummaryMineruOff: 'Off · regular PDFs do not need it',
+      cfgSummaryMineruLocal: 'Local service',
+      cfgSummaryMineruCloud: 'Cloud API',
+      cfgSummaryCloudOn: 'Key found',
+      cfgSummaryCloudOff: 'Not configured · Optional',
+      cfgZotero: 'Zotero library',
+      cfgZoteroDesc: 'Reads the Zotero library on this computer directly and never changes your Zotero data. If Zotero is in its default place, leave everything empty.',
+      cfgZoteroDataDir: 'Zotero data folder',
+      cfgZoteroDataDirPlaceholder: 'Leave empty to find it automatically (recommended)',
+      cfgZoteroDataDirHint: 'Not sure? Leave it empty. If auto-detection fails or the folder is reported invalid, use Zotero → Settings → Advanced → Files and Folders → Data Directory; it contains `zotero.sqlite`.',
+      cfgLocalKey: 'Authorization for writing annotations',
+      cfgModels: 'Which model translates and explains',
+      cfgModelsHint: 'Leave everything empty to use the model selected at the top of the current session for selection translation and explanation — this is recommended. Only to pin a different model, choose both the provider and the model for that feature.',
+      catalogLoading: 'Loading the available model catalog…',
       catalogFailures: 'These providers failed to list their models:',
-      effortFallbackNote: 'This model publishes no reasoning levels; the names below are generic and may be rejected upstream.',
-      effortUnsupportedNote: 'The configured “{{effort}}” is not among the levels this model publishes; upstream may reject it.',
       featureTranslate: 'Selection translation',
       featureExplain: 'Explain',
-      featureAsk: 'Ask',
-      cfgProviderPlaceholder: 'provider',
-      cfgModelPlaceholder: 'model',
-      cfgEffortPlaceholder: 'reasoning effort',
-      cfgEffortModelDefault: '(model default)',
-      cfgTranslate: 'Translation',
-      cfgEfforts: 'Reasoning effort fallbacks',
-      cfgEffortsHint: 'Comma separated, tried in order; {{default}} means the model default. E.g. off, low, {{default}}',
+      cfgFeatureFollow: 'Follow the current session',
+      cfgFeaturePick: 'Use a specific model',
+      cfgFeaturePartialHint: 'Only one field is filled, so this has no effect and the session model is still used. Choose both the provider and the model.',
+      cfgColumnProvider: 'Provider',
+      cfgColumnModel: 'Model',
+      cfgProviderPlaceholder: 'Choose or type a provider',
+      cfgModelPlaceholder: 'Choose or type a model',
+      mineruTitle: 'Scanned PDFs and broken formulas (MinerU)',
+      mineruHint: 'Regular PDFs have their own text layer and do not need MinerU. Turn it on only for scans (text you cannot select) or formulas that are badly split — it re-parses the PDF. This is an optional upgrade; reading works fine without it.',
+      mineruNone: 'Off (default)',
+      mineruNoneDesc: 'Use the text already inside the PDF — fastest; keep this for ordinary papers',
+      mineruLocal: 'Local MinerU service',
+      mineruLocalDesc: 'Install and start MinerU on this computer first; for people who already have it',
+      mineruCloud: 'Cloud MinerU API',
+      mineruCloudDesc: 'No local install; get an API token from mineru.net, billed under their terms',
+      mineruLocalUrl: 'Local service URL',
+      cfgMineruLocalUrlHint: 'Defaults to http://127.0.0.1:8000. Change it only if you moved MinerU to another port or another machine.',
+      cfgMineruTokenEnv: 'MinerU token variable name',
+      cfgMineruTokenHelp: 'Get a token at mineru.net, add MINERU_API_TOKEN=your-token to ~/.dsh/.env, save, then restart DSH. Keeping the default variable name here is fine.',
+      mineruAuto: 'Use MinerU automatically when a scan is detected',
+      cfgMineruAutoHint: 'On by default; only applies when Local MinerU service or Cloud MinerU API is selected above.',
+      testConnection: 'Test connection',
+      testing: 'Testing…',
+      testOk: 'Connection OK',
+      testFail: 'Connection failed',
+      cfgMineruCloudTestOk: 'Token found; parsing is only verified the first time it is used',
+      cfgMineruTestHint: 'Tests the saved settings',
+      cfgCloud: 'Cloud annotations (Zotero Web API)',
+      cfgCloudHint: 'An optional fallback: when this computer cannot read your Zotero library or cannot write annotations locally, the plugin uses Zotero’s official cloud API instead. Nothing to set up while local access works. It uses a zotero.org API key, which is not the same key as the local annotation authorization.',
+      cfgCloudKeyEnv: 'Zotero cloud key variable name',
+      cfgCloudKeyHelp: 'To get one: open zotero.org/settings/keys → Create new key; tick Allow write access if you want to write annotations in the cloud. Put the key in ~/.dsh/.env as ZOTERO_API_KEY=your-key, save, then restart DSH. Here, enter the variable name, not the key itself.',
+      cfgCloudUserID: 'Cloud userID',
+      cfgCloudUserIDPlaceholder: 'Detect automatically (recommended)',
+      cfgCloudUserIDHint: 'Leave empty: once the key is found the plugin detects your account automatically. Fill this only if detection fails — open zotero.org/settings/keys; the number at the top of the page is your userID (digits only).',
+      cfgEnvPresent: '✓ Found the key in environment variable {{name}} (value not shown)',
+      cfgEnvAbsent: 'Not found: add a line {{name}}=your-key to ~/.dsh/.env, save, then restart DSH.',
+      cfgEnvNoName: 'Empty means the default variable name is used; if unsure, keep the default shown in the box.',
+      cfgEnvUnsaved: 'Variable name changed — the key will be read from the new name after saving',
+      cfgAdvanced: 'Advanced options',
+      cfgAdvancedDesc: 'You normally do not need to touch these.',
+      cfgDataDir: 'Plugin cache folder',
+      cfgDataDirHint: 'Stores caches, search history and annotation authorization. Normally leave as is; empty uses ~/.dsh-zotero-reader.',
+      cfgResolvedDataDir: 'Currently using',
+      cfgEfforts: 'Translation and explanation attempts',
+      cfgEffortsHint: 'Normally leave as is. Translation and explanation try these reasoning levels in order until one succeeds; adjust only if translation errors, comes back blank or feels slow. Comma-separated; “default” means no specific level, leaving it to the model.',
       effortDefaultToken: 'default',
-      cfgSecrets: 'API credentials (environment variable names)',
-      cfgSecretsHint: 'Only variable names go here; values live in ~/.dsh/.env (loaded at DSH startup). This page never displays or stores plaintext.',
-      cfgMineruTokenEnv: 'MinerU token environment variable',
-      cfgCloudKeyEnv: 'Zotero cloud key environment variable',
-      cfgEmbeddingKeyEnv: 'Embedding key environment variable',
-      cfgEnvPresent: 'Loaded `{{name}}` (length {{len}})',
-      cfgEnvAbsent: 'Not set — add `{{name}}=your-key` to ~/.dsh/.env',
-      cfgEnvNoName: 'No variable name; no key will be read',
+      cfgEmbeddingKeyEnv: 'Environment variable for the embedding key (reserved, not used in this version)',
     }
+
 
     /* -------------------------------------------------------- 工具函数 */
 
@@ -1125,7 +1262,7 @@ window.__ModuleLoader__.load({
 
     function getPdfjs() {
       if (!pdfjsPromise) {
-        pdfjsPromise = (async () => {
+          pdfjsPromise = (async () => {
           const moduleUrl = await importFromSource(`${API}/vendor/pdf.mjs`)
           const mod = await import(/* @vite-ignore */ moduleUrl)
           const lib = mod.getDocument ? mod : mod.default
@@ -1315,7 +1452,7 @@ window.__ModuleLoader__.load({
       /* 高亮/批注浮层：不参与布局、不吃鼠标事件，坐标直接相对 .zr-pagebox */
       .zr-float-layer{position:absolute;inset:0;pointer-events:none;z-index:2}
       /* 文字层样式由官方 pdf_viewer.css 提供（.textLayer），这里不再自定义 */
-      .zr-pagemark{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.55);color:#fff;padding:1px 6px;border-radius:4px;font-size:11px;line-height:1.5}
+      .zr-pagemark{position:absolute;right:4px;bottom:4px;background:var(--dsh-bg-elevated,rgba(0,0,0,.55));color:var(--dsh-text-primary,#fff);border:1px solid var(--dsh-border,rgba(255,255,255,.18));padding:1px 6px;border-radius:4px;font-size:11px;line-height:1.5}
       .zr-hl{position:absolute;background:rgba(255,196,0,.42);border-radius:2px;pointer-events:none;mix-blend-mode:multiply}
       /*
        * 跳转闪烁：点了文档内链接后，在落点处短暂铺一层蓝色半透明底，
@@ -1380,6 +1517,32 @@ window.__ModuleLoader__.load({
       .zr-input{flex:1 1 auto;min-width:0;background:transparent;color:inherit;font-size:12px;
         border:1px solid var(--dsh-border,#3a3a3a);border-radius:6px;padding:4px 8px}
       .zr-lib-stat{padding:6px 12px;font-size:11px;color:var(--dsh-text-tertiary,#7a7a7a)}
+      /* 列表统计行：回到原来的位置（列表内顶部），不再放排序控件。 */
+      .zr-lib-stat{padding:6px 12px;font-size:11px;color:var(--dsh-text-tertiary,#7a7a7a)}
+      /* 排序入口：搜索框行/统计行里的纯图标按钮（透明底、无边框），点开下拉菜单。 */
+      .zr-sortbox{position:relative;flex:0 0 auto;display:inline-flex;align-items:center}
+      .zr-sortbtn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;padding:0;
+        border:0;border-radius:6px;background:transparent;color:var(--dsh-text-secondary,#9a9a9a);
+        font:inherit;font-size:14px;line-height:1;cursor:pointer}
+      .zr-sortbtn:hover,.zr-sortbtn[data-open="1"]{background:var(--dsh-bg-hover,rgba(255,255,255,.08));
+        color:var(--dsh-text-primary,#e6e6e6)}
+      .zr-sortbtn:focus-visible,.zr-sortitem:focus-visible,.zr-sortreset:focus-visible{
+        outline:1px solid var(--dsh-accent,#3d6af2);outline-offset:1px}
+      .zr-sortmenu{position:absolute;top:calc(100% + 4px);right:0;z-index:40;min-width:140px;padding:4px;
+        border-radius:10px;background:var(--dsh-bg-elevated,#2b2b2b);border:1px solid var(--dsh-border,#3f3f3f);
+        box-shadow:0 12px 32px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.35);color:var(--dsh-text-primary,#e4e4e4)}
+      .zr-sortitem{display:flex;align-items:center;gap:8px;width:100%;padding:6px 9px;border:0;border-radius:6px;
+        background:transparent;color:var(--dsh-text-secondary,#b0b0b0);font:inherit;font-size:12.5px;line-height:1.4;
+        text-align:left;white-space:nowrap;cursor:pointer}
+      .zr-sortitem:hover{background:var(--dsh-bg-hover,rgba(255,255,255,.08));color:var(--dsh-text-primary,#e6e6e6)}
+      .zr-sortitem[data-on="1"]{color:var(--dsh-text-primary,#e6e6e6);font-weight:600}
+      .zr-sortitem-label{flex:1 1 auto;min-width:0}
+      .zr-sortitem-arrow{flex:0 0 auto;min-width:10px;text-align:right;font-size:11px;line-height:1;
+        color:var(--dsh-accent,#7aa2ff)}
+      .zr-sortreset{display:block;width:100%;margin-top:3px;padding:6px 9px 4px;border:0;border-top:1px solid var(--dsh-border,#3f3f3f);
+        border-radius:0 0 6px 6px;background:transparent;color:var(--dsh-text-tertiary,#8a9096);font:inherit;font-size:11px;
+        line-height:1.4;text-align:left;white-space:nowrap;cursor:pointer}
+      .zr-sortreset:hover{color:var(--dsh-text-primary,#e6e6e6)}
       /**
        * 字号层级：一级类 > 二级类 > 论文标题 > 作者/年份。
        * 层级靠字号 + 缩进一起表达，缩进每级约 1 个 tab（16px），子项比父项多缩进一格。
@@ -1512,27 +1675,58 @@ window.__ModuleLoader__.load({
       .zr-panel-sub{margin-top:4px;font-size:12px;line-height:1.55;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-panel-body{max-width:860px;margin:0 auto}
       /* 档位单元格（input + 兜底说明），占 grid3 的第三列 */
-      .zr-cfg-effort{display:flex;flex-direction:column;gap:3px;min-width:0}
-      .zr-cfg-effort-note{font-size:10.5px;line-height:1.45;color:var(--dsh-text-tertiary,#8a9096)}
-      .zr-cfg-effort-warn{color:#d9a441}
-      .zr-cfg-intro{font-size:11.5px;line-height:1.6;color:var(--dsh-text-tertiary,#8a9096)}
+      .zr-cfg-intro{font-size:12px;line-height:1.6;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-cfg-section{display:flex;flex-direction:column;gap:8px;border:1px solid var(--dsh-border,#3a3a3a);border-radius:8px;padding:10px 12px}
-      .zr-cfg-title{font-size:12px;font-weight:600;color:var(--dsh-text-primary,#e6e6e6)}
+      .zr-cfg-section-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;margin:0}
+      .zr-cfg-section-desc{font-size:12px;line-height:1.6;color:var(--dsh-text-secondary,#b6b6b6)}
+      .zr-cfg-title{font-size:13px;font-weight:600;line-height:1.5;color:var(--dsh-text-primary,#e6e6e6)}
+      .zr-cfg-badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;border:1px solid transparent;font-size:11px;line-height:1.6;font-weight:500;white-space:nowrap;background:var(--dsh-bg-hover,rgba(255,255,255,.08));color:var(--dsh-text-secondary,#b6b6b6)}
+      .zr-cfg-badge[data-kind="check"]{background:var(--dsh-bg-hover,rgba(255,255,255,.08));border-color:var(--dsh-border,#3a3a3a);color:var(--dsh-text-primary,#e6e6e6)}
+      .zr-cfg-badge[data-kind="optional"]{background:transparent;border-color:var(--dsh-border,#3a3a3a);color:var(--dsh-text-tertiary,#8a9096)}
+      .zr-cfg-badge[data-kind="default"]{background:var(--dsh-bg-secondary,#232323);border-color:var(--dsh-border,#3a3a3a);color:var(--dsh-text-secondary,#b6b6b6)}
+      .zr-cfg-badge[data-kind="reserved"]{background:transparent;border-color:var(--dsh-border,#3a3a3a);border-style:dashed;color:var(--dsh-text-tertiary,#8a9096)}
+      .zr-cfg-collapse{display:block}
+      .zr-cfg-collapse[open]{display:flex;flex-direction:column;gap:8px}
+      .zr-cfg-collapse>summary{list-style:none;cursor:pointer;user-select:none;outline:none}
+      .zr-cfg-collapse>summary::-webkit-details-marker{display:none}
+      .zr-cfg-collapse>summary:focus-visible{outline:2px solid var(--dsh-accent,#3d6af2);outline-offset:2px;border-radius:4px}
+      .zr-cfg-summary{flex:1 1 auto;min-width:0;text-align:right;font-size:12px;line-height:1.6;color:var(--dsh-text-tertiary,#8a9096);overflow-wrap:anywhere}
+      .zr-cfg-arrow{flex:0 0 auto;display:inline-block;font-size:11px;color:var(--dsh-text-tertiary,#8a9096);transition:transform .15s ease}
+      .zr-cfg-collapse[open]>summary .zr-cfg-arrow{transform:rotate(90deg)}
+      .zr-cfg-check-list{display:flex;flex-direction:column;gap:8px}
+      .zr-cfg-check-item{display:flex;align-items:flex-start;gap:8px;min-width:0}
+      .zr-cfg-check-icon{flex:0 0 18px;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;font-size:11px;font-weight:700;margin-top:1px;background:var(--dsh-bg-hover,rgba(255,255,255,.08));color:var(--dsh-text-secondary,#b6b6b6)}
+      .zr-cfg-check-item[data-state="ok"] .zr-cfg-check-icon{background:var(--dsh-bg-secondary,#232323);color:var(--dsh-success,#5fb236)}
+      .zr-cfg-check-item[data-state="warn"] .zr-cfg-check-icon{background:var(--dsh-bg-secondary,#232323);color:var(--dsh-warning,#f19837)}
+      .zr-cfg-check-body{flex:1 1 auto;display:flex;flex-direction:column;gap:1px;min-width:0}
+      .zr-cfg-check-title{font-size:12px;font-weight:500;color:var(--dsh-text-secondary,#b6b6b6)}
+      .zr-cfg-check-text{font-size:12px;line-height:1.6;color:var(--dsh-text-primary,#e6e6e6);overflow-wrap:anywhere}
+      .zr-cfg-check-next{padding:8px 10px;border-radius:6px;background:var(--dsh-bg-secondary,#232323);color:var(--dsh-text-secondary,#b6b6b6);font-size:12px;line-height:1.6}
+      .zr-cfg-help{font-size:12px;line-height:1.65;color:var(--dsh-text-tertiary,#8a9096);border-left:2px solid var(--dsh-border,#3a3a3a);padding-left:8px;overflow-wrap:anywhere}
+      .zr-cfg-link{color:var(--dsh-accent,#3d6af2);text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+      .zr-cfg-link:hover{opacity:.8}
       .zr-cfg-field{display:flex;flex-direction:column;gap:4px;min-width:0}
       .zr-cfg-label{font-size:12px;font-weight:500;color:var(--dsh-text-secondary,#b6b6b6)}
-      .zr-cfg-hint{font-size:11px;line-height:1.6;color:var(--dsh-text-tertiary,#8a9096)}
+      .zr-cfg-label .zr-cfg-badge{margin-left:6px;vertical-align:1px}
+      .zr-cfg-hint{font-size:12px;line-height:1.6;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-cfg-input{border:1px solid var(--dsh-border,#3a3a3a);border-radius:6px;padding:5px 8px;font-size:12px;
         background:var(--dsh-bg-input,transparent);color:inherit;min-width:0}
-      .zr-cfg-secret{display:flex;gap:6px;align-items:center;min-width:0}
-      .zr-cfg-secret .zr-cfg-input{flex:1 1 auto}
-      .zr-cfg-status{font-size:11.5px;line-height:1.6;color:var(--dsh-text-secondary,#b6b6b6)}
-      .zr-cfg-ok{color:#5fb236}
-      .zr-cfg-warn{color:#f19837}
-      .zr-cfg-feature{display:flex;flex-direction:column;gap:4px}
-      .zr-cfg-feature-name{font-size:11.5px;color:var(--dsh-text-secondary,#b6b6b6)}
-      .zr-cfg-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
-      .zr-cfg-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:2px}
-      .zr-cfg-primary{background:var(--dsh-accent,#3d6af2);border-color:var(--dsh-accent,#3d6af2);color:#fff}
+      .zr-cfg-status{font-size:12px;line-height:1.6;color:var(--dsh-text-secondary,#b6b6b6)}
+      .zr-cfg-ok{color:var(--dsh-success,#5fb236)}
+      .zr-cfg-warn{color:var(--dsh-warning,#f19837)}
+      .zr-cfg-feature{display:flex;flex-direction:column;gap:6px}
+      .zr-cfg-feature-name{font-size:12px;font-weight:500;color:var(--dsh-text-secondary,#b6b6b6)}
+      .zr-cfg-modes{display:flex;gap:6px;flex-wrap:wrap}
+      .zr-cfg-modes>.zr-radio{flex:1 1 150px;padding:5px 9px}
+      .zr-cfg-modes>.zr-radio input{grid-row:1}
+      .zr-cfg-pick{display:flex;flex-direction:column;gap:6px}
+      .zr-cfg-grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+      .zr-cfg-col{display:flex;flex-direction:column;gap:3px;min-width:0}
+      .zr-cfg-col-title{font-size:11.5px;color:var(--dsh-text-tertiary,#8a9096)}
+      .zr-cfg-sub{display:flex;flex-direction:column;gap:6px;min-width:0}
+      .zr-cfg-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;bottom:0;z-index:2;margin-top:2px;padding:10px 2px;background:var(--dsh-bg-primary,#1b1b1b);border-top:1px solid var(--dsh-border,#3a3a3a)}
+      .zr-cfg-dirty{font-size:12px;line-height:1.6;color:var(--dsh-warning,#f19837)}
+      .zr-cfg-primary{background:var(--dsh-accent,#3d6af2);border-color:var(--dsh-accent,#3d6af2);color:var(--dsh-text-on-accent,#fff)}
       .zr-cfg-primary:disabled{opacity:.6}
       .zr-empty{padding:28px 22px;color:var(--dsh-text-secondary,#9aa0a6);font-size:12.5px;line-height:1.8;text-align:center}
       .zr-spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:zr-spin .8s linear infinite;vertical-align:-2px}
@@ -1688,6 +1882,7 @@ window.__ModuleLoader__.load({
        * 所以高度不会被宽度比例反推回去；溢出交给上面的 overflow:auto。
        */
       .zr-link-tip .zr-tip-shot canvas{display:block;max-width:none;height:auto}
+      /* 位图 canvas 也跟随主题（暖/暗滤镜定义在主题段落里；亮色不着色）。 */
       /* 位图加载中的占位，避免浮窗先塌成一条线再突然撑开 */
       .zr-link-tip .zr-tip-shot[data-loading="1"]{min-height:96px;
         background:var(--dsh-bg-elevated,#2b2b2b)}
@@ -1839,8 +2034,158 @@ window.__ModuleLoader__.load({
       .zr-annot-tag-x:hover{opacity:1;color:#ff6b6b}
       .zr-annot-tag-x:disabled{opacity:.35;cursor:default}
       .zr-annot-card-note{font-size:11px;line-height:1.5;color:var(--dsh-text-tertiary,#8a9096)}
+      /* ---------- 四色主题：亮 / 暗 / 暖 / 跟随系统 ----------
+       * 把宿主变量 --dsh-* 在 .zr-root 子树内重新定义（不碰宿主全局）。现有样式全部读
+       * var(--dsh-*)，所以工具栏、列表、大纲、批注面板、划词条和浮窗一并跟随。
+       * 覆盖了 client.js 里用到的全部配色变量：accent / bg-primary / bg-secondary /
+       * bg-elevated / bg-hover / bg-input / border / text-primary / text-secondary /
+       * text-tertiary。--dsh-dockkit-dock-layer 是宿主 tab 层级，不属于配色，不覆盖。
+       * 跟随系统由 JS 解析成 light 或 dark 后写入 data-theme，所以这里只有三套。
+       * 链接悬停浮窗挂载在 document.body（不在 .zr-root 子树内），由 JS 把同一主题名
+       * 抄到它自己的 data-theme 上，所以选择器把 .zr-link-tip 一并列上。
+       * PDF 页面本身也跟随：只对 .page 的官方内容子树（canvasWrapper 里的画布与选区着色，
+       * 以及同级 textLayer / annotationLayer）加 filter。不改 .page 本身：那会把我们直接挂在
+       * .page 下的高亮/批注/跳转闪烁/查找块一起反色（黄变蓝）；它们留在 filter 外，
+       * 保住各自选定的颜色。filter 只改绘制不改布局，批注坐标仍按未变换的 .page 计算。
+       * 亮色无规则：保持白纸黑字。 */
+      .zr-root[data-theme="dark"],.zr-link-tip[data-theme="dark"]{color-scheme:dark;--dsh-accent:#3d6af2;--dsh-bg-primary:#1b1b1b;--dsh-bg-secondary:#232323;--dsh-bg-elevated:#262626;--dsh-bg-hover:rgba(255,255,255,.08);--dsh-bg-input:rgba(0,0,0,.22);--dsh-border:#3a3a3a;--dsh-text-primary:#e6e6e6;--dsh-text-secondary:#b6b6b6;--dsh-text-tertiary:#8a9096}}
+      .zr-root[data-theme="light"],.zr-link-tip[data-theme="light"]{color-scheme:light;--dsh-accent:#2f5fe0;--dsh-bg-primary:#ffffff;--dsh-bg-secondary:#f4f4f6;--dsh-bg-elevated:#ffffff;--dsh-bg-hover:rgba(0,0,0,.06);--dsh-bg-input:#f6f7f9;--dsh-border:#d5d7dd;--dsh-text-primary:#1f2328;--dsh-text-secondary:#4b5563;--dsh-text-tertiary:#6b7280}}
+      .zr-root[data-theme="warm"],.zr-link-tip[data-theme="warm"]{color-scheme:light;--dsh-accent:#b45309;--dsh-bg-primary:#f5ecd9;--dsh-bg-secondary:#efe3c8;--dsh-bg-elevated:#fbf4e4;--dsh-bg-hover:rgba(120,80,30,.10);--dsh-bg-input:#fffaf0;--dsh-border:#d8c39a;--dsh-text-primary:#3b2f23;--dsh-text-secondary:#6b563f;--dsh-text-tertiary:#8a765c}}
+      /* 浅底上原来写死的 rgba(255,255,255,*) 悬停几乎看不见，换成随主题的 --dsh-bg-hover */
+      .zr-root[data-theme="light"] .zr-papers-chip:hover,
+      .zr-root[data-theme="warm"] .zr-papers-chip:hover,
+      .zr-root[data-theme="light"] .zr-sel button:hover,
+      .zr-root[data-theme="warm"] .zr-sel button:hover,
+      .zr-root[data-theme="light"] .zr-annot-menu button:hover,
+      .zr-root[data-theme="warm"] .zr-annot-menu button:hover,
+      .zr-root[data-theme="light"] .zr-annot-card-btn:hover,
+      .zr-root[data-theme="warm"] .zr-annot-card-btn:hover,
+      .zr-root[data-theme="light"] .zr-annot-card-btn[data-on="1"],
+      .zr-root[data-theme="warm"] .zr-annot-card-btn[data-on="1"]{background:var(--dsh-bg-hover)}
+      .zr-root[data-theme="light"] .zr-pick-enter:hover,
+      .zr-root[data-theme="warm"] .zr-pick-enter:hover,
+      .zr-root[data-theme="light"] .zr-pick-cancel:hover,
+      .zr-root[data-theme="warm"] .zr-pick-cancel:hover{background:var(--dsh-bg-hover)}
+      .zr-root[data-theme="light"] .zr-err,
+      .zr-root[data-theme="warm"] .zr-err{color:#c0392b}
+      .zr-root[data-theme="light"] .zr-annot-menu .zr-annot-menu-del,
+      .zr-root[data-theme="warm"] .zr-annot-menu .zr-annot-menu-del{color:#d32f2f}
+      /* 悬停浮窗的文字行底衬原为 rgba(0,0,0,.62)，浅底/暖底上配深色字会糊掉，改浅色半透明 */
+      .zr-link-tip[data-theme="light"] .zr-tip-line,
+      .zr-link-tip[data-theme="warm"] .zr-tip-line,
+      .zr-link-tip[data-theme="light"] .zr-tip-link,
+      .zr-link-tip[data-theme="warm"] .zr-tip-link,
+      .zr-link-tip[data-theme="light"] .zr-tip-dim,
+      .zr-link-tip[data-theme="warm"] .zr-tip-dim{background:rgba(255,255,255,.86)}
+      /* ---------- PDF 页面跟随主题（仅在暗色 / 暖色下，亮色保持白纸黑字） ----------
+       * 反白：白纸 #fff → 约 #1f1f1f，黑字 #000 → 约 #e0e0e0（留一点灰，不刺眼），
+       * 对比约 12.6:1；hue-rotate(180deg) 把反色造成的色相旋回（蓝仍是蓝、红仍是红）。
+       * 暖色：先压暗再 sepia 让白纸带上棕黄（约 #f6ecda），最后提一点亮度让纸面不发灰；
+       * 黑字基本不变，对比约 18:1。
+       * 未渲染页/纯 XFA 页没有完整的官方内容子树，保持原样。
+       * background 只影响边缘/空隙的底色，不改变 canvas 像素；阴影在深底上几乎看不见，暖底上减淡。 */
+      .zr-root[data-theme="dark"] .pdfViewer .page{background:#1f1f1f;box-shadow:none}
+      .zr-root[data-theme="warm"] .pdfViewer .page{background:#f6ecda;box-shadow:0 1px 5px rgba(90,60,20,.22)}
+      .zr-root[data-theme="dark"] .pdfViewer .page .canvasWrapper,
+      .zr-root[data-theme="dark"] .pdfViewer .page .textLayer,
+      .zr-root[data-theme="dark"] .pdfViewer .page .annotationLayer{filter:invert(.88) hue-rotate(180deg)}
+      .zr-root[data-theme="warm"] .pdfViewer .page .canvasWrapper,
+      .zr-root[data-theme="warm"] .pdfViewer .page .textLayer,
+      .zr-root[data-theme="warm"] .pdfViewer .page .annotationLayer{filter:brightness(.9) sepia(.3) brightness(.97)}
+      /* 深底上 multiply 会把颜色压成暗色：高亮/批注改 screen，像加在深色纸上的亮色，仍能透出底下的浅字。
+       * 下划线与跳转闪烁同样处理；便签（.zr-annot-note）本来就不带 blend，不动。
+       * 查找命中 .zr-find-hit 不改：它对浅底用普通半透明叠色就看得见，测试也禁止给它加 blend。
+       * 只改 mix-blend-mode，不改透明度（0.42 / 0.35 / 0.533 都是原值）。 */
+      .zr-root[data-theme="dark"] .zr-annot-layer .zr-hl,
+      .zr-root[data-theme="dark"] .zr-annot-layer .zr-annot,
+      .zr-root[data-theme="dark"] .zr-annot-layer .zr-annot-underline,
+      .zr-root[data-theme="dark"] .zr-jump-flash{mix-blend-mode:screen}
+      /* 悬停位图浮窗（挂在 body，不在 .zr-root 里）：只给位图 canvas 上同样的滤镜；
+       * .zr-tip-shot 的底色与占位色跟随主题（亮色仍是 #fff）。文字预览没有 canvas，不受影响。 */
+      .zr-link-tip[data-theme="dark"] .zr-tip-shot{background:#1f1f1f}
+      .zr-link-tip[data-theme="dark"] .zr-tip-shot canvas{filter:invert(.88) hue-rotate(180deg)}
+      .zr-link-tip[data-theme="warm"] .zr-tip-shot{background:#f6ecda}
+      .zr-link-tip[data-theme="warm"] .zr-tip-shot canvas{filter:brightness(.9) sepia(.3) brightness(.97)}
     `
 
+    /* ------------------------------------------------------- 四色主题 */
+
+    /**
+     * 阅读器主题：亮 / 暗 / 暖 / 跟随系统。
+     *
+     * 选择存在 localStorage（dsh-zotero-reader:theme），所有已挂载的阅读器根共用一份
+     * 模块级状态 + 订阅：任一处点切换按钮，工具栏、列表、批注面板等根节点一起更新。
+     * 「跟随系统」在 JS 里读 matchMedia('(prefers-color-scheme: dark)') 并监听 change，
+     * 解析成 light/dark 后写进 data-theme —— CSS 只写三套具体配色，不重复媒体查询。
+     * 默认 dark：四色里没有「跟随宿主」，取暗色可保持现有深色观感不变。
+     */
+    const THEME_PREF_KEY = 'dsh-zotero-reader:theme'
+    const THEME_PREFS = ['light', 'dark', 'warm', 'system']
+    const THEME_LABELS = { light: 'themeLight', dark: 'themeDark', warm: 'themeWarm', system: 'themeSystem' }
+    const THEME_ICONS = { light: '☀', dark: '☾', warm: '☕', system: '🖥' }
+    const DEFAULT_THEME_PREF = 'dark'
+    let themePrefCache = null
+    const themeListeners = new Set()
+
+    function readThemePref() {
+      try {
+        const raw = window.localStorage.getItem(THEME_PREF_KEY)
+        if (THEME_PREFS.includes(raw)) return raw
+      } catch { /* 隐私模式禁用存储：回落默认值 */ }
+      return DEFAULT_THEME_PREF
+    }
+    function getThemePref() {
+      if (themePrefCache === null) themePrefCache = readThemePref()
+      return themePrefCache
+    }
+    function setThemePref(next) {
+      if (!THEME_PREFS.includes(next)) return
+      themePrefCache = next
+      try { window.localStorage.setItem(THEME_PREF_KEY, next) } catch { /* 存不下不影响本次会话 */ }
+      themeListeners.forEach((fn) => { try { fn() } catch { /* 单个订阅者出错不影响其他 */ } })
+    }
+    function subscribeTheme(fn) {
+      themeListeners.add(fn)
+      return () => { themeListeners.delete(fn) }
+    }
+    function readSystemDark() {
+      try {
+        return typeof window.matchMedia === 'function' && Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches)
+      } catch { return false }
+    }
+    function resolveReaderTheme(pref, systemDark) {
+      if (pref === 'system') return systemDark ? 'dark' : 'light'
+      return pref === 'light' || pref === 'dark' || pref === 'warm' ? pref : 'dark'
+    }
+
+    /** 订阅主题：pref 是用户选择，resolved 是写进 data-theme 的实际配色，cycle 循环切换。 */
+    function useReaderTheme() {
+      const [pref, setPref] = useState(getThemePref)
+      const [systemDark, setSystemDark] = useState(readSystemDark)
+      useEffect(() => {
+        const off = subscribeTheme(() => setPref(getThemePref()))
+        let mq = null
+        try { mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null } catch { mq = null }
+        const onSystemChange = (event) => { setSystemDark(Boolean(event?.matches)) }
+        if (mq) {
+          setSystemDark(Boolean(mq.matches))
+          if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSystemChange)
+          else if (typeof mq.addListener === 'function') mq.addListener(onSystemChange)
+        }
+        return () => {
+          off()
+          if (mq) {
+            if (typeof mq.removeEventListener === 'function') mq.removeEventListener('change', onSystemChange)
+            else if (typeof mq.removeListener === 'function') mq.removeListener(onSystemChange)
+          }
+        }
+      }, [])
+      const cycle = useCallback(() => {
+        const idx = THEME_PREFS.indexOf(getThemePref())
+        setThemePref(THEME_PREFS[(idx + 1) % THEME_PREFS.length])
+      }, [])
+      return { pref, resolved: resolveReaderTheme(pref, systemDark), cycle }
+    }
     function useStyle() {
       useEffect(() => {
         /**
@@ -2155,6 +2500,7 @@ window.__ModuleLoader__.load({
         return text
       }
       useStyle()
+      const theme = useReaderTheme()
 
       const tabKey = props.tabKey ?? props.key ?? ''
       const [itemKey, setItemKey] = useState(() => keyFromTabKey(tabKey))
@@ -2304,6 +2650,7 @@ window.__ModuleLoader__.load({
        */
       return h('div', {
         className: 'zr-root',
+        'data-theme': theme.resolved,
         /**
          * browse 态的可见根就是它。父节点 ref 在子节点之后设置，所以 readPane 隐藏时
          * 存下来的是这个 shell（它可见）；read 态则反过来，`readPane` 才是可见的那个。
@@ -2336,6 +2683,96 @@ window.__ModuleLoader__.load({
 
     /* ---------------------------------------------------- 文献库列表 */
 
+    /** 排序字段：'' = 原始顺序（默认），其余四个字段按 Zotero 常用维度。 */
+    const LIB_SORT_FIELDS = ['', 'author', 'year', 'title', 'publication']
+    const LIB_SORT_KEY = 'dsh-zotero-reader:sort'
+    /** 排序菜单里的字段顺序与文案 key（原始顺序单独作为最后一项）。 */
+    const LIB_SORT_MENU = [
+      { field: 'title', label: 'sortTitle' },
+      { field: 'author', label: 'sortAuthor' },
+      { field: 'year', label: 'sortYear' },
+      { field: 'publication', label: 'sortPublication' },
+    ]
+    const LIB_SORT_TEXT_OPTS = { sensitivity: 'base' }
+
+    /** 读取上次的排序选择；坏数据 / 隐私模式下回退默认（原始顺序）。 */
+    function readLibSort() {
+      try {
+        const raw = window.localStorage.getItem(LIB_SORT_KEY)
+        const parsed = raw ? JSON.parse(raw) : null
+        if (parsed && typeof parsed === 'object' && LIB_SORT_FIELDS.includes(parsed.field)) {
+          return { field: parsed.field, dir: parsed.dir === 'desc' ? 'desc' : 'asc' }
+        }
+      } catch { /* 读不到或数据坏了：沿用默认 */ }
+      return { field: '', dir: 'asc' }
+    }
+
+    /** 写回排序选择；隐私模式 / 配额满时静默失败，不影响本次会话内的排序。 */
+    function writeLibSort(next) {
+      try { window.localStorage.setItem(LIB_SORT_KEY, JSON.stringify(next)) } catch { /* 隐私模式下会抛，忽略 */ }
+    }
+
+    /**
+     * 取某个字段的排序键。null 表示缺值 —— 年份、期刊、作者缺失时无论在升序还是
+     * 降序都排在最后。作者返回「非空作者名数组」，按数组顺序逐个比较。
+     */
+    function libSortKey(field, item) {
+      if (field === 'year') {
+        const raw = String(item?.year ?? '').trim()
+        const n = Number(raw)
+        return raw !== '' && Number.isFinite(n) ? n : null
+      }
+      if (field === 'author') {
+        const list = (Array.isArray(item?.authors) ? item.authors : [])
+          .map((name) => String(name ?? '').trim())
+          .filter(Boolean)
+        return list.length > 0 ? list : null
+      }
+      if (field === 'publication') {
+        const pub = String(item?.publication ?? '').trim()
+        return pub !== '' ? pub : null
+      }
+      return String(item?.title ?? '')
+    }
+
+    /** 升序语义下比较两个非空键：文本 localeCompare（大小写不敏感），年份按数字。 */
+    function compareLibSortKeys(field, a, b) {
+      if (Array.isArray(a) && Array.isArray(b)) {
+        const len = Math.min(a.length, b.length)
+        for (let i = 0; i < len; i += 1) {
+          const c = a[i].localeCompare(b[i], undefined, LIB_SORT_TEXT_OPTS)
+          if (c !== 0) return c
+        }
+        return a.length - b.length
+      }
+      if (typeof a === 'number' && typeof b === 'number') return a - b
+      return String(a).localeCompare(String(b), undefined, LIB_SORT_TEXT_OPTS)
+    }
+
+    /**
+     * 返回排好序的新数组（数组里是原 item 引用，不改 state.items、不改各 node.items）。
+     * · 缺值（libSortKey === null）永远沉底，不受升降序影响；
+     * · 值相等时用原始下标兜底 → 显式稳定排序，不依赖引擎实现；
+     * · field 为空 / 非法时原样返回。
+     */
+    function sortLibItems(items, sort) {
+      if (!Array.isArray(items) || !sort || !sort.field || !LIB_SORT_FIELDS.includes(sort.field)) return items
+      const sign = sort.dir === 'desc' ? -1 : 1
+      return items
+        .map((item, index) => ({ item, index, key: libSortKey(sort.field, item) }))
+        .sort((x, y) => {
+          const xMissing = x.key === null
+          const yMissing = y.key === null
+          if (xMissing || yMissing) {
+            if (xMissing && yMissing) return x.index - y.index
+            return xMissing ? 1 : -1
+          }
+          const c = compareLibSortKeys(sort.field, x.key, y.key)
+          return c !== 0 ? c * sign : x.index - y.index
+        })
+        .map((entry) => entry.item)
+    }
+
     function LibraryView({ t, onPick, sessionId, ctx, tab, setTab }) {
       /**
        * 一开始就把会话身份确立下来。
@@ -2355,6 +2792,87 @@ window.__ModuleLoader__.load({
       const [state, setState] = useState({ loading: true, items: [], collections: [], total: 0, error: null })
       const [query, setQuery] = useState('')
       const [debounced, setDebounced] = useState('')
+      /**
+       * 排序状态：默认 { field: '', dir: 'asc' } = 原始顺序。
+       * 只影响渲染用的派生数组，state.items 的原始顺序不变。
+       */
+      const [sort, setSort] = useState(readLibSort)
+      /** 排序菜单是否展开。 */
+      const [sortOpen, setSortOpen] = useState(false)
+      const sortBoxRef = useRef(null)
+      const sortBtnRef = useRef(null)
+      const sortMenuRef = useRef(null)
+      /**
+       * 点字段行：点别的字段 = 切到该字段并沿用当前方向；点当前已选字段 = 翻转升/降序。
+       */
+      const pickSortField = useCallback((field) => {
+        setSort((prev) => {
+          const next = prev.field === field
+            ? { field, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+            : { field, dir: prev.dir }
+          writeLibSort(next)
+          return next
+        })
+      }, [])
+      /** 关闭菜单；refocus=true（选完 / Esc）把焦点还给触发按钮。 */
+      const closeSortMenu = useCallback((refocus) => {
+        setSortOpen(false)
+        if (refocus) {
+          const el = sortBtnRef.current
+          if (el && typeof el.focus === 'function') el.focus()
+        }
+      }, [])
+      /**
+       * 排序菜单的关闭与键盘行为：
+       *   · 点菜单/触发按钮以外任意处（capture mousedown）→ 关闭；
+       *   · Esc → 关闭并把焦点还给触发按钮；Tab → 关闭，焦点自然离开；
+       *   · ↑/↓/Home/End → 在菜单项间移动焦点。
+       * 打开时把焦点放到当前选中项（没有可用项则第一项）。
+       */
+      useEffect(() => {
+        if (!sortOpen) return undefined
+        const menu = sortMenuRef.current
+        if (menu && typeof menu.querySelector === 'function') {
+          const items = menu.querySelectorAll('button:not(:disabled)')
+          const current = menu.querySelector('[data-on="1"]:not(:disabled)') || items[0]
+          if (current && typeof current.focus === 'function') current.focus()
+        }
+        const onDown = (event) => {
+          const box = sortBoxRef.current
+          if (box && event.target && typeof box.contains === 'function' && box.contains(event.target)) return
+          setSortOpen(false)
+        }
+        const onKey = (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            closeSortMenu(true)
+            return
+          }
+          if (!sortMenuRef.current) return
+          const items = Array.from(sortMenuRef.current.querySelectorAll('button:not(:disabled)'))
+          if (items.length === 0) return
+          const at = items.indexOf(document.activeElement)
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            const step = event.key === 'ArrowDown' ? 1 : -1
+            items[at < 0 ? 0 : (at + step + items.length) % items.length].focus()
+          } else if (event.key === 'Home' || event.key === 'End') {
+            event.preventDefault()
+            items[event.key === 'Home' ? 0 : items.length - 1].focus()
+          } else if (event.key === 'Tab') {
+            setSortOpen(false)
+          }
+        }
+        document.addEventListener('mousedown', onDown, true)
+        document.addEventListener('keydown', onKey, true)
+        return () => {
+          document.removeEventListener('mousedown', onDown, true)
+          document.removeEventListener('keydown', onKey, true)
+        }
+      }, [sortOpen, closeSortMenu])
+      /** 切 tab / 重新搜索时收起菜单，避免悬在另一份列表上。 */
+      useEffect(() => { setSortOpen(false) }, [tab, debounced])
       /**
        * 折叠状态存 localStorage：用户把哪一类展开过，下次打开还在那儿。
        * 按路径做 key（`父/子`），专题重命名后旧状态自然失效，不会串到别的分类上。
@@ -2497,6 +3015,61 @@ window.__ModuleLoader__.load({
       // 切到「本次搜索」时，若有新命中要能看到，所以每次进入都重取
       useEffect(() => { if (tab === 'searched') load(debounced, 'searched') }, [tab])
 
+      /**
+       * 排序入口：只有一个纯图标（无文字、无当前方向）；具体字段/方向点开菜单才看得见。
+       * library tab 放在搜索框行、刷新按钮 ⟳ 左侧；searched tab 没有搜索行，
+       * 放在「移除记录」工具栏最左侧。
+       * 菜单是一列字段：标题/作者/年份/期刊。点非当前字段 = 切到该字段（沿用当前方向）；
+       * 点当前字段 = 翻转升/降序。当前字段行尾显示 ↑/↓，其余行无记号。
+       * 已选字段时菜单底部有一个淡色的「清除排序」，回到默认顺序；界面不出现「原始顺序」字样。
+       * 只影响渲染用的派生数组：state.items 原始顺序不动。papers tab 不渲染（sortControl 为 null）。
+       */
+      const sortToggle = () => setSortOpen((prev) => !prev)
+      const sortControl = tab === 'papers' ? null : h('div', { className: 'zr-sortbox', ref: sortBoxRef },
+          h('button', {
+            type: 'button',
+            ref: sortBtnRef,
+            className: 'zr-sortbtn',
+            'aria-haspopup': 'menu',
+            'aria-expanded': sortOpen ? 'true' : 'false',
+            title: t('sortLabel'),
+            'aria-label': t('sortLabel'),
+            'data-open': sortOpen ? '1' : '0',
+            onClick: sortToggle,
+          }, '⇅'),
+          sortOpen ? h('div', {
+            className: 'zr-sortmenu',
+            role: 'menu',
+            ref: sortMenuRef,
+            'aria-label': t('sortLabel'),
+          },
+            ...LIB_SORT_MENU.map(({ field, label }) => {
+              const active = sort.field === field
+              const dirArrow = active ? (sort.dir === 'desc' ? '↓' : '↑') : ''
+              return h('button', {
+                key: field,
+                type: 'button',
+                className: 'zr-sortitem',
+                role: 'menuitemradio',
+                'aria-checked': active ? 'true' : 'false',
+                'aria-label': t(label) + (active ? ' · ' + (sort.dir === 'desc' ? t('sortDesc') : t('sortAsc')) : ''),
+                'data-field': field,
+                'data-on': active ? '1' : '0',
+                onClick: () => pickSortField(field),
+              },
+                h('span', { className: 'zr-sortitem-label' }, t(label)),
+                h('span', { className: 'zr-sortitem-arrow', 'aria-hidden': 'true' }, dirArrow),
+              )
+            }),
+            sort.field ? h('button', {
+              type: 'button',
+              className: 'zr-sortreset',
+              role: 'menuitem',
+              onClick: () => pickSortField(''),
+            }, t('sortClear')) : null,
+          ) : null,
+        )
+
       const header = h('div', { className: 'zr-lib-head' },
         h('div', { className: 'zr-lib-tabs' },
           h('button', {
@@ -2515,7 +3088,8 @@ window.__ModuleLoader__.load({
             onClick: () => setTab('searched'),
           }, t('tabSearched')),
         ),
-        // 搜索框只属于「全部文献库」：另两段没有可搜索的列表，摆着只会误导
+        // 搜索框只属于「全部文献库」：另两段没有可搜索的列表，摆着只会误导。
+        // 排序图标紧跟搜索框、位于刷新按钮 ⟳ 左侧（searched tab 无搜索行，图标放在移除记录工具栏最左侧，见 zr-pick-bar）。
         tab === 'library'
           ? h('div', { className: 'zr-lib-search' },
             h('input', {
@@ -2524,10 +3098,12 @@ window.__ModuleLoader__.load({
               placeholder: t('searchPlaceholder'),
               className: 'zr-input',
             }),
+            sortControl,
             h('button', { className: 'zr-btn', onClick: () => load(debounced, tab), title: t('refresh') }, '⟳'),
           )
           : null,
       )
+
 
       const renderItem = (item) => h('div', {
         key: item.key,
@@ -2591,6 +3167,12 @@ window.__ModuleLoader__.load({
       ),
       )
 
+      /**
+       * 排序后的派生列表：`state.items` 的原始顺序保持不变，
+       * 只在这里为渲染生成新数组（元素仍是原 item 引用）。
+       * pickedKeys / allKeys / removePicked 全部继续基于 state.items。
+       */
+      const sortedItems = sortLibItems(state.items, sort)
       /** 全选复选框的三种状态：全选 / 半选 / 未选。 */
       const allKeys = state.items.map((item) => item.key)
       const pickedCount = allKeys.filter((k) => pickedKeys.has(k)).length
@@ -2684,6 +3266,8 @@ window.__ModuleLoader__.load({
            * 都点明「记录」。这是本功能唯一容易出误解的地方。
            */
           h('div', { className: 'zr-pick-bar' },
+            // 排序图标：本次搜索没有搜索框行，放在移除记录工具栏最左侧（与 library 的搜索行图标同位）。
+            sortControl,
             pickMode
               ? [
                 h('label', { className: 'zr-pick-all', key: 'all' },
@@ -2721,7 +3305,7 @@ window.__ModuleLoader__.load({
           ),
           removeError ? h('div', { className: 'zr-err', style: { margin: '0 0 6px' } }, removeError) : null,
           pickMode ? h('div', { className: 'zr-pick-note' }, t('searchedPickNote')) : null,
-          h('div', { className: 'zr-list' }, state.items.map(renderSearchedItem)))
+          h('div', { className: 'zr-list' }, sortedItems.map(renderSearchedItem)))
       }
 
       // 全部文献库：按 Zotero 专题分组
@@ -2791,7 +3375,7 @@ window.__ModuleLoader__.load({
             ...[...node.children.values()]
               .sort((a, b) => countOf(b) - countOf(a) || a.name.localeCompare(b.name))
               .map((child) => renderNode(child, depth + 1, path)),
-            ...node.items.map(renderItem),
+            ...sortLibItems(node.items, sort).map(renderItem),
           ] : null,
         )
       }
@@ -2802,7 +3386,7 @@ window.__ModuleLoader__.load({
           ...[...tree.children.values()]
             .sort((a, b) => countOf(b) - countOf(a) || a.name.localeCompare(b.name))
             .map((child) => renderNode(child, 0, '')),
-          ...tree.items.map(renderItem),
+          ...sortLibItems(tree.items, sort).map(renderItem),
         ),
       )
     }
@@ -2878,12 +3462,17 @@ window.__ModuleLoader__.load({
       const [saving, setSaving] = useState(false)
       const [testing, setTesting] = useState(false)
       const [testResult, setTestResult] = useState(null)
-      /** 已请求过档位的 provider/model，避免输入框反复失焦时重复打请求。 */
+      /** 开始使用检查卡：`/health` 的只读快照。null=还没回来；{ ok:false } 或 items=0 都算没找到。 */
+      const [health, setHealth] = useState(null)
+      /** 模型两态的界面选择（'follow' | 'pick'），按功能名存；没有记录时由已填的 provider/model 推断。 */
+      const [featureModes, setFeatureModes] = useState({})
 
       const adopt = useCallback((data) => {
         setState(data)
         setDraft(data.config)
         setEffortsText(effortsToText(data.config.translateEfforts, t('effortDefaultToken')))
+        /** 重新载入后，界面选择重新由已保存的值推断（见 render 里的 featureModeOf）。 */
+        setFeatureModes({})
       }, [t])
 
       const load = useCallback(async () => {
@@ -2916,6 +3505,20 @@ window.__ModuleLoader__.load({
           setTesting(false)
         }
       }, [])
+      /**
+       * 开始使用检查卡的文献库状态：只读 `GET /health`。
+       * 失败（网络 / 认证 / 宿主报错）与 `items === 0` 一视同仁，都算「没找到」，
+       * 提示用户去「Zotero 本地库」填数据目录；这里绝不阻塞表单，也不新增必填项。
+       * 与 `/config` 并行请求，谁先回来谁先渲染。
+       */
+      useEffect(() => {
+        let alive = true
+        fetchJson(`${API}/health`)
+          .then((data) => { if (alive) setHealth(data && typeof data === 'object' ? data : { ok: false }) })
+          .catch(() => { if (alive) setHealth({ ok: false }) })
+        return () => { alive = false }
+      }, [])
+
 
       /**
        * 拉一次服务商/模型目录。失败时保持 catalog=null：
@@ -2975,45 +3578,104 @@ window.__ModuleLoader__.load({
         const list = id && catalog?.models ? catalog.models[id] : null
         return Array.isArray(list) ? list : []
       }
-      /** 目录里该模型的内联能力；目录未加载或手输未知 id 时返回 null。 */
-      const modelInfoOf = (provider, model) => {
-        const id = String(provider ?? '').trim()
-        const modelId = String(model ?? '').trim()
-        if (!id || !modelId) return null
-        const list = catalog?.models?.[id]
-        if (!Array.isArray(list)) return null
-        return list.find((entry) => entry?.id === modelId) ?? null
-      }
-
-      /**
-       * 档位候选：以目录内联的 reasoning.efforts 为准（每个模型各自不同）；
-       * 模型确实没公布时退回标准兜底，并标记 fallback 让界面明确说明。
-       */
-      const effortOptionsOf = (provider, model) => {
-        const efforts = modelInfoOf(provider, model)?.reasoning?.efforts
-        if (Array.isArray(efforts) && efforts.length > 0) return { options: efforts, fallback: false }
-        return { options: EFFORT_FALLBACKS.map((id) => ({ id, name: id })), fallback: true }
-      }
 
       /**
        * 环境变量名输入 + 状态行。
        *
-       * 输入的是**变量名**；后端只回 Present/Length，页面拿不到值，
-       * 所以这里不存在密码框，也不存在「清除 secret」。
+       * 输入的是**变量名**；后端只回 Present/Length，页面拿不到值（长度也不展示），
+       * 所以这里不存在密码框，也不存在「清除 secret」。草稿里的变量名与已保存的不一致时，
+       * 旧的 Present 状态已失效 —— 只提示「保存后生效」，不显示读到/未读到。
        */
-      const envField = (key, presentKey, lengthKey, label, placeholder) => {
+      const envField = (key, presentKey, label, placeholder, labelExtra) => {
         const name = String(draft[key] ?? '').trim()
+        /** 已保存配置里的变量名（GET /config 的 config[key]）；草稿与之不同则状态未知。 */
+        const savedName = String(state?.config?.[key] ?? '').trim()
+        const changed = name !== savedName
         const status = !name
           ? t('cfgEnvNoName')
-          : draft[presentKey]
-            ? t('cfgEnvPresent').replace('{{name}}', name).replace('{{len}}', String(draft[lengthKey] ?? 0))
-            : t('cfgEnvAbsent').replace('{{name}}', name)
+          : changed
+            ? t('cfgEnvUnsaved')
+            : draft[presentKey]
+              ? t('cfgEnvPresent').replace('{{name}}', name)
+              : t('cfgEnvAbsent').replace('{{name}}', name)
+        const tone = !name || changed ? '' : (draft[presentKey] ? ' zr-cfg-ok' : '')
         return h('div', { className: 'zr-cfg-field' },
-          h('span', { className: 'zr-cfg-label' }, label),
+          h('span', { className: 'zr-cfg-label' }, label, labelExtra ?? null),
           text(key, placeholder),
-          h('span', { className: `zr-cfg-hint${draft[presentKey] ? ' zr-cfg-ok' : ''}` }, status),
+          h('span', { className: `zr-cfg-hint${tone}` }, status),
         )
       }
+
+      /** 小号胶囊徽标：文字 + 淡色底 + data-kind，不只靠颜色区分。 */
+      const badge = (kind, labelKey) => h('span', { className: 'zr-cfg-badge', 'data-kind': kind }, t(labelKey))
+
+      /**
+       * 可折叠区块（原生 <details>，默认收起）：标题 + 徽标 + 折叠箭头一行，
+       * 右侧带当前状态摘要；展开/收起由浏览器负责，不需要额外的 state。
+       */
+      const fold = (key, title, kind, badgeKey, summary, ...children) => h('details', {
+        className: 'zr-cfg-collapse',
+        key,
+      },
+        h('summary', { className: 'zr-cfg-section-head' },
+          h('span', { className: 'zr-cfg-arrow', 'aria-hidden': 'true' }, '▸'),
+          h('span', { className: 'zr-cfg-title' }, title),
+          badge(kind, badgeKey),
+          h('span', { className: 'zr-cfg-summary' }, summary),
+        ),
+        ...children,
+      )
+
+      /** 开始使用检查卡的一行：图标 + 标题 + 状态文字。只读快照，不参与保存。 */
+      const checkItem = (key, stateKind, icon, title, textValue) => h('div', {
+        className: 'zr-cfg-check-item',
+        key,
+        'data-state': stateKind,
+      },
+        h('span', { className: 'zr-cfg-check-icon', 'aria-hidden': 'true' }, icon),
+        h('span', { className: 'zr-cfg-check-body' },
+          h('span', { className: 'zr-cfg-check-title' }, title),
+          h('span', { className: 'zr-cfg-check-text' }, textValue),
+        ),
+      )
+
+      /** 模型两态：没有用户选择时由已保存的 provider/model 是否填写推断。 */
+      const featureModeOf = (name) => {
+        if (featureModes[name]) return featureModes[name]
+        const f = draft.features?.[name] ?? {}
+        const filled = String(f.provider ?? '').trim() !== '' || String(f.model ?? '').trim() !== ''
+        return filled ? 'pick' : 'follow'
+      }
+
+      /** 一个功能是否「两项都填」才生效；只填一项时后端仍按跟随会话处理。 */
+      const featureSummaryOf = (name) => {
+        const f = draft.features?.[name] ?? {}
+        const hasProvider = String(f.provider ?? '').trim() !== ''
+        const hasModel = String(f.model ?? '').trim() !== ''
+        if (hasProvider && hasModel) return t('cfgSummaryPick')
+        if (hasProvider || hasModel) return t('cfgSummaryPartial')
+        return t('cfgSummaryFollow')
+      }
+
+      /** 选中「跟随当前会话」会清空该功能的覆盖（草稿变脏，保存后才生效）；选「指定模型」只展开输入框。 */
+      const chooseMode = (name, value) => {
+        setFeatureModes((prev) => ({ ...prev, [name]: value }))
+        if (value !== 'follow') return
+        setDraft((prev) => ({
+          ...prev,
+          features: {
+            ...(prev.features ?? {}),
+            [name]: { ...(prev.features?.[name] ?? {}), provider: '', model: '' },
+          },
+        }))
+      }
+      /** MinerU 三选一：值、标题、说明。 */
+      const modes = [
+        ['none', t('mineruNone'), t('mineruNoneDesc')],
+        ['local', t('mineruLocal'), t('mineruLocalDesc')],
+        ['cloud', t('mineruCloud'), t('mineruCloudDesc')],
+      ]
+
 
       const save = async () => {
         setSaving(true)
@@ -3049,88 +3711,100 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const modes = [
-        ['none', t('mineruNone'), t('mineruNoneDesc')],
-        ['local', t('mineruLocal'), t('mineruLocalDesc')],
-        ['cloud', t('mineruCloud'), t('mineruCloudDesc')],
-      ]
+      /** 开始使用检查卡的四个状态。 */
+      const healthOk = Boolean(health && health.ok && Number(health.items) > 0)
+      const libraryReady = Number(health?.items) > 0
+      const libraryDots = healthOk
+        ? { state: 'ok', icon: '✓' }
+        : (health && !libraryReady ? { state: 'warn', icon: '!' } : { state: 'info', icon: '…' })
+      const libraryText = !health
+        ? t('cfgCheckLibraryChecking')
+        : healthOk
+          ? t('cfgCheckLibraryOk').replace('{{items}}', health.items).replace('{{withPdf}}', health.withPdf ?? 0)
+          : t('cfgCheckLibraryMissing')
+      const modelReady = providers.some((group) => group?.models !== undefined && modelsOf(group?.id).length > 0)
+        || Object.keys(catalog?.models ?? {}).some((id) => modelsOf(id).length > 0)
+      const modelDots = catalogLoading && !catalog
+        ? { state: 'info', icon: '…' }
+        : (modelReady ? { state: 'ok', icon: '✓' } : { state: 'warn', icon: '!' })
+      const modelText = catalogLoading && !catalog
+        ? t('cfgCheckModelChecking')
+        : (modelReady ? t('cfgCheckModelOk') : t('cfgCheckModelMissing'))
+      const writeDots = state?.localKey?.authorized
+        ? { state: state.localKey.matches === true ? 'ok' : 'info', icon: state.localKey.matches === true ? '✓' : '•' }
+        : { state: 'info', icon: '•' }
+      const writeText = state?.localKey?.authorized
+        ? (state.localKey.matches === true ? t('cfgCheckWriteOk') : t('cfgCheckWriteOther'))
+        : t('cfgCheckWriteNone')
+      const mineruDots = draft.mineruMode === 'none'
+        ? { state: 'info', icon: '•' }
+        : { state: 'ok', icon: '✓' }
+      const mineruSummary = draft.mineruMode === 'none'
+        ? t('cfgSummaryMineruOff')
+        : (draft.mineruMode === 'cloud' ? t('cfgSummaryMineruCloud') : t('cfgSummaryMineruLocal'))
+      const cloudDots = draft.cloudApiKeyPresent
+        ? { state: 'ok', icon: '✓' }
+        : { state: 'info', icon: '•' }
+      const cloudSummary = draft.cloudApiKeyPresent ? t('cfgSummaryCloudOn') : t('cfgSummaryCloudOff')
+      /** 草稿是否与已保存配置不同（按内容比较，不看对象引用）。 */
+      const dirty = JSON.stringify(draft) !== JSON.stringify(state?.config)
+      /** 高级选项里「预留」的那一项。 */
+      const reservedExtra = h('span', { className: 'zr-cfg-badge', 'data-kind': 'reserved' }, t('cfgBadgeReserved'))
+      /**
+       * 本地授权状态的颜色：只有「已授权且与当前 Zotero 实例匹配」才用绿色成功；
+       * 实例不匹配用橙色提醒；未授权 / 匹配未知（未探测到 Zotero）保持中性。
+       */
+      const localKey = state?.localKey
+      const localKeyTone = localKey?.authorized
+        ? (localKey.matches === true ? ' zr-cfg-ok' : localKey.matches === false ? ' zr-cfg-warn' : '')
+        : ''
+
       const featureLabels = {
         translate: t('featureTranslate'),
         explain: t('featureExplain'),
-        ask: t('featureAsk'),
       }
+      /** 模型区折叠时的摘要：两个功能都跟随会话才显示「跟随当前会话」，否则列出各自状态。 */
+      const modelsSummary = Object.keys(featureLabels).every((name) => featureSummaryOf(name) === t('cfgSummaryFollow'))
+        ? t('cfgSummaryFollow')
+        : Object.keys(featureLabels).map((name) => `${featureLabels[name]}：${featureSummaryOf(name)}`).join(' · ')
 
       return h('div', { className: 'zr-cfg' },
         h('div', { className: 'zr-cfg-intro' }, t('configIntro')),
 
+        /* ---------- 开始使用：常驻检查卡，不可折叠 ---------- */
         h('section', { className: 'zr-cfg-section' },
-          h('div', { className: 'zr-cfg-title' }, t('cfgZotero')),
+          h('div', { className: 'zr-cfg-section-head' },
+            h('span', { className: 'zr-cfg-title' }, t('cfgStart')),
+            h('span', { className: 'zr-cfg-summary' }, t('cfgStartDesc')),
+          ),
+          h('div', { className: 'zr-cfg-check-list' },
+            checkItem('library', libraryDots.state, libraryDots.icon, t('cfgCheckZotero'), libraryText),
+            checkItem('model', modelDots.state, modelDots.icon, t('cfgModels'), modelText),
+            checkItem('write', writeDots.state, writeDots.icon, t('cfgLocalKey'), writeText),
+            checkItem('mineru', mineruDots.state, mineruDots.icon, t('mineruTitle'),
+              draft.mineruMode === 'none' ? t('cfgCheckMineruOff')
+                : (draft.mineruMode === 'cloud' ? t('cfgCheckMineruCloud') : t('cfgCheckMineruLocal'))),
+            checkItem('cloud', cloudDots.state, cloudDots.icon, t('cfgCloud'),
+              draft.cloudApiKeyPresent ? t('cfgCheckCloudOn') : t('cfgCheckCloudOff')),
+          ),
+          h('div', { className: 'zr-cfg-check-next' }, t('cfgCheckStep')),
+        ),
+
+        /* ---------- ① Zotero 本地库：必查，常驻展开 ---------- */
+        h('section', { className: 'zr-cfg-section' },
+          h('div', { className: 'zr-cfg-section-head' },
+            h('span', { className: 'zr-cfg-title' }, t('cfgZotero')),
+            badge('check', 'cfgBadgeCheck'),
+          ),
+          h('div', { className: 'zr-cfg-section-desc' }, t('cfgZoteroDesc')),
           field(t('cfgZoteroDataDir'), text('zoteroDataDir', t('cfgZoteroDataDirPlaceholder')), t('cfgZoteroDataDirHint')),
-          field(t('cfgDataDir'), text('dataDir'),
-            `${t('cfgDataDirHint')}${state?.config?.resolvedDataDir ? ` · ${t('cfgResolvedDataDir')}：${state.config.resolvedDataDir}` : ''}`),
-          h('div', { className: `zr-cfg-status${state?.localKey?.authorized ? ' zr-cfg-ok' : ''}` },
+          h('div', { className: `zr-cfg-status${localKeyTone}` },
             `${t('cfgLocalKey')}：${localKeyLine(t, state?.localKey)}`),
         ),
 
-        h('section', { className: 'zr-cfg-section' },
-          h('div', { className: 'zr-cfg-title' }, t('mineruTitle')),
-          h('div', { className: 'zr-cfg-hint' }, t('mineruHint')),
-          ...modes.map(([value, label, desc]) => h('label', {
-            key: value,
-            className: 'zr-radio',
-            'data-on': draft.mineruMode === value ? '1' : '0',
-          },
-          h('input', {
-            type: 'radio',
-            name: 'mineruMode',
-            checked: draft.mineruMode === value,
-            onChange: () => set('mineruMode', value),
-          }),
-          h('span', { className: 'zr-radio-t' }, label),
-          h('span', { className: 'zr-radio-d' }, desc),
-          )),
-          field(t('mineruLocalUrl'), text('mineruLocalUrl', 'http://127.0.0.1:8000')),
-          h('div', { className: 'zr-cfg-hint' }, t('cfgMineruTokenEnv') + ' → ' + (draft.mineruTokenEnv || '—')),
-          h('label', { className: 'zr-check' },
-            h('input', {
-              type: 'checkbox',
-              checked: Boolean(draft.mineruAutoOnScanned),
-              onChange: (e) => set('mineruAutoOnScanned', e.target.checked),
-            }),
-            h('span', null, t('mineruAuto')),
-          ),
-          h('div', { className: 'zr-settings-row' },
-            h('button', { className: 'zr-btn', type: 'button', disabled: testing, onClick: testMineru },
-              testing ? t('testing') : t('testConnection')),
-          ),
-          testResult
-            ? h('div', { className: testResult.ok ? 'zr-note' : 'zr-err' },
-              testResult.ok
-                ? `${t('testOk')}${testResult.target ? ` · ${testResult.target}` : ''}${testResult.note ? ` · ${testResult.note}` : ''}`
-                : `${t('testFail')}${testResult.error ? `：${testResult.error}` : ''}`)
-            : null,
-        ),
-
-        h('section', { className: 'zr-cfg-section' },
-          h('div', { className: 'zr-cfg-title' }, t('cfgCloud')),
-          h('div', { className: 'zr-cfg-hint' }, t('cfgCloudHint')),
-          field(t('cfgCloudUserID'), text('cloudUserID', t('cfgCloudUserIDPlaceholder')), t('cfgCloudUserIDHint')),
-        ),
-
-        h('section', { className: 'zr-cfg-section' },
-          h('div', { className: 'zr-cfg-title' }, t('cfgSecrets')),
-          h('div', { className: 'zr-cfg-hint' }, t('cfgSecretsHint')),
-          envField('mineruTokenEnv', 'mineruTokenPresent', 'mineruTokenLength',
-            t('cfgMineruTokenEnv'), 'MINERU_API_TOKEN'),
-          envField('cloudApiKeyEnv', 'cloudApiKeyPresent', 'cloudApiKeyLength',
-            t('cfgCloudKeyEnv'), 'ZOTERO_API_KEY'),
-          envField('embeddingApiKeyEnv', 'embeddingApiKeyPresent', 'embeddingApiKeyLength',
-            t('cfgEmbeddingKeyEnv'), 'SILICONFLOW_API_KEY'),
-        ),
-
-        h('section', { className: 'zr-cfg-section' },
-          h('div', { className: 'zr-cfg-title' }, t('cfgModels')),
-          h('div', { className: 'zr-cfg-hint' }, t('cfgModelsHint')),
+        /* ---------- ② 模型：可选，默认折叠 ---------- */
+        fold('models', t('cfgModels'), 'optional', 'cfgBadgeOptional', modelsSummary,
+          h('div', { className: 'zr-cfg-section-desc' }, t('cfgModelsHint')),
           catalogLoading ? h('div', { className: 'zr-cfg-hint' }, t('catalogLoading')) : null,
           catalog?.failures?.length
             ? h('div', { className: 'zr-err' },
@@ -3139,78 +3813,155 @@ window.__ModuleLoader__.load({
             : null,
           h('datalist', { id: 'zr-cfg-provider-options' },
             ...providers.map((provider) => h('option', { key: provider.id, value: provider.id }, provider.name))),
-          ...Object.keys(featureLabels).map((name) => h('div', { className: 'zr-cfg-feature', key: name },
-            h('div', { className: 'zr-cfg-feature-name' }, featureLabels[name]),
-            h('div', { className: 'zr-cfg-grid3' },
-              h('input', {
-                className: 'zr-input zr-cfg-input',
-                placeholder: t('cfgProviderPlaceholder'),
-                list: 'zr-cfg-provider-options',
-                value: draft.features?.[name]?.provider ?? '',
-                onChange: (e) => {
-                  const provider = e.target.value
-                  setFeature(name, 'provider', provider)
-
-                },
-              }),
-              h('input', {
-                className: 'zr-input zr-cfg-input',
-                placeholder: t('cfgModelPlaceholder'),
-                list: `zr-cfg-model-options-${name}`,
-                value: draft.features?.[name]?.model ?? '',
-                onChange: (e) => setFeature(name, 'model', e.target.value),
-
-              }),
-              (() => {
-                const provider = draft.features?.[name]?.provider ?? ''
-                const model = draft.features?.[name]?.model ?? ''
-                const listId = `zr-cfg-effort-options-${name}`
-                const effort = effortOptionsOf(provider, model)
-                const configured = draft.features?.[name]?.reasoningEffort ?? ''
-                const unsupported = !effort.fallback && configured !== ''
-                  && !effort.options.some((option) => option.id === configured)
-                return [
-                  h('div', { key: 'effort', className: 'zr-cfg-effort' },
-                    h('input', {
-                      className: 'zr-input zr-cfg-input',
-                      placeholder: t('cfgEffortPlaceholder'),
-                      list: listId,
-                      value: configured,
-                      title: effort.fallback && model ? t('effortFallbackNote') : undefined,
-                      onChange: (e) => setFeature(name, 'reasoningEffort', e.target.value),
-                    }),
-                    effort.fallback && model
-                      ? h('div', { className: 'zr-cfg-effort-note' }, t('effortFallbackNote'))
-                      : unsupported
-                        ? h('div', { className: 'zr-cfg-effort-note zr-cfg-effort-warn' }, t('effortUnsupportedNote').replace('{{effort}}', configured))
-                        : null,
+          ...Object.keys(featureLabels).map((name) => {
+            const mode = featureModeOf(name)
+            const f = draft.features?.[name] ?? {}
+            const hasProvider = String(f.provider ?? '').trim() !== ''
+            const hasModel = String(f.model ?? '').trim() !== ''
+            return h('div', { className: 'zr-cfg-feature', key: name },
+              h('div', { className: 'zr-cfg-feature-name' },
+                featureLabels[name],
+                h('span', { className: 'zr-cfg-summary' }, ` · ${featureSummaryOf(name)}`),
+              ),
+              h('div', { className: 'zr-cfg-modes', role: 'radiogroup' },
+                h('label', { className: 'zr-radio', 'data-on': mode === 'follow' ? '1' : '0' },
+                  h('input', {
+                    type: 'radio',
+                    name: `zr-cfg-mode-${name}`,
+                    checked: mode === 'follow',
+                    onChange: () => chooseMode(name, 'follow'),
+                  }),
+                  h('span', { className: 'zr-radio-t' }, t('cfgFeatureFollow')),
+                ),
+                h('label', { className: 'zr-radio', 'data-on': mode === 'pick' ? '1' : '0' },
+                  h('input', {
+                    type: 'radio',
+                    name: `zr-cfg-mode-${name}`,
+                    checked: mode === 'pick',
+                    onChange: () => chooseMode(name, 'pick'),
+                  }),
+                  h('span', { className: 'zr-radio-t' }, t('cfgFeaturePick')),
+                ),
+              ),
+              mode === 'pick'
+                ? h('div', { className: 'zr-cfg-pick' },
+                  h('div', { className: 'zr-cfg-grid2' },
+                    h('label', { className: 'zr-cfg-col' },
+                      h('span', { className: 'zr-cfg-col-title' }, t('cfgColumnProvider')),
+                      h('input', {
+                        className: 'zr-input zr-cfg-input',
+                        placeholder: t('cfgProviderPlaceholder'),
+                        list: 'zr-cfg-provider-options',
+                        value: f.provider ?? '',
+                        onChange: (e) => setFeature(name, 'provider', e.target.value),
+                      }),
+                    ),
+                    h('label', { className: 'zr-cfg-col' },
+                      h('span', { className: 'zr-cfg-col-title' }, t('cfgColumnModel')),
+                      h('input', {
+                        className: 'zr-input zr-cfg-input',
+                        placeholder: t('cfgModelPlaceholder'),
+                        list: `zr-cfg-model-options-${name}`,
+                        value: f.model ?? '',
+                        onChange: (e) => setFeature(name, 'model', e.target.value),
+                      }),
+                    ),
                   ),
-                  h('datalist', { key: 'effort-options', id: listId },
-                    h('option', { value: '' }, t('cfgEffortModelDefault')),
-                    ...effort.options.map((option) => h('option', { key: option.id, value: option.id }, option.name ?? option.id))),
-                ]
-              })(),
-              h('datalist', { id: `zr-cfg-model-options-${name}` },
-                ...modelsOf(draft.features?.[name]?.provider)
-                  .map((model) => h('option', { key: model.id, value: model.id }, model.name))),
-            ),
-          )),
+                  h('datalist', { id: `zr-cfg-model-options-${name}` },
+                    ...modelsOf(f.provider)
+                      .map((model) => h('option', { key: model.id, value: model.id }, model.name))),
+                  (hasProvider !== hasModel)
+                    ? h('div', { className: 'zr-cfg-hint zr-cfg-warn' }, t('cfgFeaturePartialHint'))
+                    : null,
+                )
+                : null,
+            )
+          }),
         ),
 
-        h('section', { className: 'zr-cfg-section' },
-          h('div', { className: 'zr-cfg-title' }, t('cfgTranslate')),
+        /* ---------- ③ MinerU：可选，默认折叠 ---------- */
+        fold('mineru', t('mineruTitle'), 'optional', 'cfgBadgeOptional', mineruSummary,
+          h('div', { className: 'zr-cfg-section-desc' }, t('mineruHint')),
+          ...modes.map(([value, label, desc]) => h('label', {
+            key: value,
+            className: 'zr-radio',
+            'data-on': draft.mineruMode === value ? '1' : '0',
+          },
+            h('input', {
+              type: 'radio',
+              name: 'mineruMode',
+              checked: draft.mineruMode === value,
+              onChange: () => set('mineruMode', value),
+            }),
+            h('span', { className: 'zr-radio-t' }, label),
+            h('span', { className: 'zr-radio-d' }, desc),
+          )),
+          draft.mineruMode === 'local'
+            ? field(t('mineruLocalUrl'), text('mineruLocalUrl', 'http://127.0.0.1:8000'), t('cfgMineruLocalUrlHint'))
+            : null,
+          draft.mineruMode === 'cloud'
+            ? h('div', { className: 'zr-cfg-sub' },
+              envField('mineruTokenEnv', 'mineruTokenPresent', t('cfgMineruTokenEnv'), 'MINERU_API_TOKEN'),
+              h('div', { className: 'zr-cfg-help' }, t('cfgMineruTokenHelp')),
+            )
+            : null,
+          draft.mineruMode !== 'none'
+            ? h('div', { className: 'zr-cfg-sub' },
+              h('label', { className: 'zr-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: Boolean(draft.mineruAutoOnScanned),
+                  onChange: (e) => set('mineruAutoOnScanned', e.target.checked),
+                }),
+                h('span', null, t('mineruAuto')),
+              ),
+              h('div', { className: 'zr-cfg-hint' }, t('cfgMineruAutoHint')),
+            )
+            : null,
+          draft.mineruMode !== 'none'
+            ? h('div', { className: 'zr-settings-row' },
+              h('button', { className: 'zr-btn', type: 'button', disabled: testing, onClick: testMineru },
+                testing ? t('testing') : t('testConnection')),
+              h('span', { className: 'zr-cfg-hint' }, t('cfgMineruTestHint')),
+            )
+            : null,
+          testResult
+            ? h('div', { className: testResult.ok ? 'zr-note' : 'zr-err' },
+              testResult.ok
+                ? `${testResult.note ? t('cfgMineruCloudTestOk') : t('testOk')}${testResult.target ? ` · ${testResult.target}` : ''}`
+                : `${t('testFail')}${testResult.error ? `：${testResult.error}` : ''}`)
+            : null,
+        ),
+
+        /* ---------- ④ 云端批注：可选，默认折叠 ---------- */
+        fold('cloud', t('cfgCloud'), 'optional', 'cfgBadgeOptional', cloudSummary,
+          h('div', { className: 'zr-cfg-section-desc' }, t('cfgCloudHint')),
+          envField('cloudApiKeyEnv', 'cloudApiKeyPresent', t('cfgCloudKeyEnv'), 'ZOTERO_API_KEY'),
+          h('div', { className: 'zr-cfg-help' }, t('cfgCloudKeyHelp')),
+          draft.cloudApiKeyPresent
+            ? field(t('cfgCloudUserID'), text('cloudUserID', t('cfgCloudUserIDPlaceholder')), t('cfgCloudUserIDHint'))
+            : null,
+        ),
+
+        /* ---------- 高级选项：默认折叠 ---------- */
+        fold('advanced', t('cfgAdvanced'), 'default', 'cfgBadgeDefault', t('cfgAdvancedDesc'),
+          h('div', { className: 'zr-cfg-section-desc' }, t('cfgAdvancedDesc')),
+          field(t('cfgDataDir'), text('dataDir'),
+            `${t('cfgDataDirHint')}${state?.config?.resolvedDataDir ? ` · ${t('cfgResolvedDataDir')}：${state.config.resolvedDataDir}` : ''}`),
           field(t('cfgEfforts'), h('input', {
             className: 'zr-input zr-cfg-input',
             value: effortsText,
             placeholder: `off, low, ${t('effortDefaultToken')}`,
             onChange: (e) => setEffortsText(e.target.value),
           }), t('cfgEffortsHint').replace('{{default}}', t('effortDefaultToken'))),
+          envField('embeddingApiKeyEnv', 'embeddingApiKeyPresent', t('cfgEmbeddingKeyEnv'), 'SILICONFLOW_API_KEY', reservedExtra),
         ),
 
         h('div', { className: 'zr-cfg-actions' },
           h('button', { className: 'zr-btn zr-cfg-primary', type: 'button', disabled: saving, onClick: save },
             saving ? t('saving') : t('saveConfig')),
           h('button', { className: 'zr-btn', type: 'button', disabled: saving, onClick: load }, t('discardChanges')),
+          dirty ? h('span', { className: 'zr-cfg-dirty', role: 'status' }, t('configDirty')) : null,
           notice ? h('span', { className: 'zr-note' }, notice) : null,
         ),
         error ? h('div', { className: 'zr-err' }, error) : null,
@@ -3229,6 +3980,19 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------- 论文视图 */
 
     function PaperView({ itemKey, t, onBack, topError, ctx, sessionId, bare, active = true }) {
+      const theme = useReaderTheme()
+      /**
+       * 链接悬停浮窗（.zr-link-tip）是命令式创建并挂到 document.body 的，
+       * 不在 .zr-root 子树里 —— 主题变量覆盖不到它。主题解析结果一变，
+       * 就把 data-theme 抄到页面上现存的每个浮窗上（没有也不报错）。
+       */
+      useEffect(() => {
+        try {
+          document.querySelectorAll?.('.zr-link-tip').forEach((el) => {
+            el.setAttribute('data-theme', theme.resolved)
+          })
+        } catch { /* 没有 DOM 查询能力时不影响阅读 */ }
+      }, [theme.resolved])
       const hostRef = useRef(null)
       const scrollRef = useRef(null)
       const pdfRef = useRef(null)          // { doc, pdfjs }
@@ -6870,6 +7634,15 @@ const placeBox = (el, l, t, wd, ht) => {
               linkTip = document.createElement('div')
               linkTip.className = 'zr-link-tip'
               linkTip.setAttribute('data-on', '0')
+              /**
+               * 浮窗在 document.body 上、不在 .zr-root 子树里，拿不到局部主题变量，
+               * 从所属阅读器根节点抄一份当前主题；之后主题再变由同步 effect 刷新。
+               */
+              try {
+                const themeRoot = hostRef.current?.closest?.('.zr-root')
+                const themeNow = themeRoot?.getAttribute?.('data-theme')
+                if (themeNow) linkTip.setAttribute('data-theme', themeNow)
+              } catch { /* 取不到根就沿用深色默认变量 */ }
               /**
                * **浮窗参与 0.3s 消失判定。**
                *
@@ -11674,14 +12447,14 @@ const placeBox = (el, l, t, wd, ht) => {
        * 判定改成「有错就报」，任何路径产生的错误都能看见。
        */
       if (error) {
-        return h('div', { className: 'zr-root' },
+        return h('div', { className: 'zr-root', 'data-theme': theme.resolved },
           h('div', { className: 'zr-bar' },
             h('button', { className: 'zr-btn', onClick: onBack }, '←'),
             h('span', { className: 'zr-title' }, t('loadFailed'))),
           h('div', { className: 'zr-err' }, error))
       }
 
-      return h('div', { className: 'zr-root' },
+      return h('div', { className: 'zr-root', 'data-theme': theme.resolved },
         bare
           ? null
           : h('div', { className: 'zr-bar' },
@@ -11922,6 +12695,19 @@ const placeBox = (el, l, t, wd, ht) => {
             disabled: status !== 'ready',
             onClick: () => (findOpen ? closeFind() : openFind()),
           }, '🔍'),
+          /**
+           * 四色主题按钮：点一下按 亮 → 暗 → 暖 → 跟随系统 循环。
+           * 按钮上同时显示图标与当前主题名（data-theme-pref 便于测试/定位），
+           * title/aria-label 给出完整提示；选择写入 localStorage，重开仍在。
+           */
+          h('button', {
+            type: 'button',
+            className: 'zr-btn',
+            'data-theme-pref': theme.pref,
+            title: t('themeSwitchHint', { theme: t(THEME_LABELS[theme.pref]) }),
+            'aria-label': t('themeSwitchHint', { theme: t(THEME_LABELS[theme.pref]) }),
+            onClick: theme.cycle,
+          }, `${THEME_ICONS[theme.pref]} ${t(THEME_LABELS[theme.pref])}`),
         ),
 
         // 正文
@@ -12231,6 +13017,7 @@ const placeBox = (el, l, t, wd, ht) => {
      */
     function PapersView({ t, ctx, sessionId, paneActive = true }) {
       useStyle()
+      const theme = useReaderTheme()
       const [, setTick] = useState(0)
       /**
        * 只订阅**自己这个会话**的桶。
@@ -12272,6 +13059,7 @@ const placeBox = (el, l, t, wd, ht) => {
 
       return h('div', {
         className: 'zr-root',
+        'data-theme': theme.resolved,
         // 记下这一栏的实际宽度：同栏里 PaperView 若还没显示（display:none 时 clientWidth 为 0），
         // 就用这个值算「按宽适配」，否则第一次显示出来会是横向溢出的。
         ref: (el) => { if (el && el.clientWidth) paneWidthHint = el.clientWidth },
