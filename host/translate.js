@@ -75,10 +75,30 @@ export function pickSelection(ctx, override) {
       const agents = ctx.agents
       const sessionId = ctx.sessionId
       if (!agents || !sessionId) return null
-      const agent = typeof agents.get === 'function' ? agents.get(sessionId) : null
-      const sel = agent?.model?.current?.()
-      if (sel && sel.provider && sel.model) {
-        return { provider: sel.provider, model: sel.model, reasoningEffort: sel.reasoningEffort }
+      const lookup = typeof agents.get === 'function' ? (id) => agents.get(id) : null
+      if (!lookup) return null
+      /**
+       * 键形态必须对齐宿主。
+       *
+       * `AgentRegistry.enter()` 校验 `agent.id === agent.session.id`，`get(id)` 直接
+       * `store.get(id)`。宿主里的 session id 是**带 `session-` 前缀的完整串**
+       * （日志实测 `rawSessionId: "session-e2a24142-…"`）。
+       *
+       * 而 index.js 的 `normalizeSessionId()` 会剥掉 `session-` 前缀（那是给
+       * searched 桶当 key 用的规则）。如果只拿剥过的值来查，`store.get()` 必然
+       * miss —— 表现为「explain 还是用了部署默认模型」，且没有任何报错。
+       *
+       * 所以这里两种形态都试：原样优先，其次补前缀。命中哪个用哪个。
+       */
+      const candidates = [sessionId]
+      if (!/^session-/.test(sessionId)) candidates.push(`session-${sessionId}`)
+      for (const id of candidates) {
+        let agent = null
+        try { agent = lookup(id) } catch { agent = null }
+        const sel = agent?.model?.current?.()
+        if (sel && sel.provider && sel.model) {
+          return { provider: sel.provider, model: sel.model, reasoningEffort: sel.reasoningEffort }
+        }
       }
     } catch { /* 服务形态不同或解析失败：当作没有，退回部署默认 */ }
     return null

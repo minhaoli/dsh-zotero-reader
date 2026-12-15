@@ -1845,7 +1845,9 @@ window.__ModuleLoader__.load({
       .zr-sel button{min-width:30px;height:26px;padding:0 8px;border-radius:6px;border:0;background:transparent;color:inherit;cursor:pointer;font-size:12px;white-space:nowrap}
       .zr-sel button:hover{background:rgba(255,255,255,.12)}
       .zr-pop{position:fixed;z-index:61;max-width:min(420px,80vw);max-height:50vh;overflow:auto;padding:10px 12px;border-radius:10px;background:var(--dsh-bg-elevated,#242424);border:1px solid var(--dsh-border,#3a3a3a);box-shadow:0 10px 30px rgba(0,0,0,.55);font-size:12.5px;line-height:1.75;white-space:pre-wrap;color:var(--dsh-text-primary,#eee)}
-      .zr-pop-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;color:var(--dsh-text-secondary,#9aa0a6);font-size:11px}
+      .zr-pop-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px;color:var(--dsh-text-secondary,#9aa0a6);font-size:11px;cursor:grab;user-select:none;-webkit-user-select:none}
+      .zr-pop.zr-pop-dragging{cursor:grabbing}
+      .zr-pop.zr-pop-dragging .zr-pop-head{cursor:grabbing}
       /* 大纲：绝对定位浮层，压在页面之上，不挤占正文（之前平铺在工具栏后把 PDF 顶上去了）。
          定位在 .zr-page 上（它已 position:relative），所以滚动页面不会带走它。 */
       .zr-outline{position:absolute;top:8px;right:8px;z-index:20;width:min(320px,72%);max-height:70%;
@@ -3851,6 +3853,74 @@ window.__ModuleLoader__.load({
       const visiblePageRef = useRef(1)
       const editColorRef = useRef('#ffd400')
       const [pop, setPop] = useState(null)               // { x, y, text, loading, title }
+      const popRef = useRef(null)                        // .zr-pop 元素：拖动/收回时量真实宽高
+      const popDragRef = useRef(null)                    // 正在拖动的这次手势 { dx, dy }；松开即清，不跨弹窗
+      /**
+       * 把弹窗坐标夹回视口：宽高取实测值；窗口比弹窗还小时贴左上角，内容自身可滚动。
+       */
+      const clampPopPos = useCallback((x, y, w, h) => {
+        const vw = document.documentElement.clientWidth || window.innerWidth || 0
+        const vh = document.documentElement.clientHeight || window.innerHeight || 0
+        return {
+          x: Math.max(0, Math.min(x, vw - w)),
+          y: Math.max(0, Math.min(y, vh - h)),
+        }
+      }, [])
+      /**
+       * 浮窗拖动：按住 `.zr-pop-head`（标题栏）才启动，正文保持可选可滚。
+       * 只改当前这次弹窗的 x/y（函数式 setPop 保留 text/loading/title）；
+       * 每次新弹窗都是 setPop({ x, y, ... }) 全新对象，因此不会被上一次拖动污染。
+       */
+      const onPopHeadMouseDown = useCallback((event) => {
+        if (event.button !== 0) return
+        if (event.target?.closest?.('button')) return      // × 照常点，不启动拖动
+        const el = popRef.current
+        if (!el || popDragRef.current) return
+        const box = el.getBoundingClientRect()
+        const grab = { dx: event.clientX - box.left, dy: event.clientY - box.top }
+        popDragRef.current = grab
+        event.preventDefault()                             // 不产生新选区，也不打掉已有选区
+        el.classList.add('zr-pop-dragging')
+        const root = document.documentElement
+        const prevUserSelect = root.style.userSelect
+        root.style.userSelect = 'none'                     // 拖动期间整页禁止选字
+        const onEnd = () => {
+          if (popDragRef.current !== grab) return
+          popDragRef.current = null
+          el.classList.remove('zr-pop-dragging')
+          root.style.userSelect = prevUserSelect
+          window.removeEventListener('mousemove', onMove)
+          window.removeEventListener('mouseup', onEnd)
+          window.removeEventListener('blur', onEnd)
+        }
+        const onMove = (ev) => {
+          if (popDragRef.current !== grab) return
+          if (ev.isTrusted && ev.buttons === 0) { onEnd(); return } // 在窗口外松手后回来：自动收尾，避免粘手
+          const cur = popRef.current
+          if (!cur) return
+          const cb = cur.getBoundingClientRect()
+          const pos = clampPopPos(ev.clientX - grab.dx, ev.clientY - grab.dy, cb.width, cb.height)
+          setPop((prev) => (prev && (prev.x !== pos.x || prev.y !== pos.y) ? { ...prev, x: pos.x, y: pos.y } : prev))
+        }
+        window.addEventListener('mousemove', onMove)
+        window.addEventListener('mouseup', onEnd)          // 冒泡阶段：document 上的划词 onUp 先跑，据 popDragRef 跳过本次
+        window.addEventListener('blur', onEnd)             // 拖出窗口松手也能收尾
+      }, [clampPopPos])
+      // 窗口 / 右栏缩小时，把已打开（可能被拖到边缘）的浮窗收回视口内
+      useEffect(() => {
+        const onResize = () => {
+          const el = popRef.current
+          if (!el) return
+          const box = el.getBoundingClientRect()
+          setPop((prev) => {
+            if (!prev) return prev
+            const pos = clampPopPos(prev.x, prev.y, box.width, box.height)
+            return pos.x === prev.x && pos.y === prev.y ? prev : { ...prev, x: pos.x, y: pos.y }
+          })
+        }
+        window.addEventListener('resize', onResize)
+        return () => window.removeEventListener('resize', onResize)
+      }, [clampPopPos])
       const [selbar, setSelbar] = useState(null)         // { anchor, text, pageIndex, rects }
       const [mineruBusy, setMineruBusy] = useState(false)
       /**
@@ -10606,6 +10676,8 @@ const placeBox = (el, l, t, wd, ht) => {
       /* ---------- 划词工具条 ---------- */
       useEffect(() => {
         const onUp = () => {
+          // 弹窗标题栏正在拖动：松手不要重新唤起划词工具条（拖动会 preventDefault，选区仍在）
+          if (popDragRef.current) return
           const selection = window.getSelection()
           const text = selection?.toString().trim() ?? ''
           if (!text || text.length < 2) {
@@ -11172,7 +11244,7 @@ const placeBox = (el, l, t, wd, ht) => {
         } finally {
           clearTimeout(timer)
         }
-      }, [selbar, t])
+      }, [selbar, t, sessionId])
 
       /**
        * 把一条批注写进 Zotero。
@@ -12489,8 +12561,8 @@ const placeBox = (el, l, t, wd, ht) => {
         renderAnnotMenu(),
 
         // 划词结果浮窗
-        pop ? h('div', { className: 'zr-pop', style: { left: pop.x, top: pop.y } },
-          h('div', { className: 'zr-pop-head' },
+        pop ? h('div', { className: 'zr-pop', ref: popRef, style: { left: pop.x, top: pop.y } },
+          h('div', { className: 'zr-pop-head', onMouseDown: onPopHeadMouseDown },
             h('span', null, pop.title),
             h('button', {
               className: 'zr-btn', style: { padding: '0 6px' },

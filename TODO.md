@@ -26,12 +26,14 @@
 2. 四色主题（亮 / 暗 / 暖 / 跟随系统）。`client.js` 里 `data-theme` 与 `prefers-color-scheme` 仍**零命中**，即完全未实现。最早的需求记录见「设置页面（2026-11-23 新增需求）」一节的第 3 条；详见文末「待办：四色主题」。
 3. 推送 GitHub。11 个提交压在本地，上次三次都是 `Connection was reset` 类失败，待确认 VPN。
 4. 31 个 Zotero MCP 工具搬迁。用户说工具先不管，只留清单。
+5. 文献库与「本次搜索」的排序（2026-12-15 用户提出，**未开工**）。`LibraryView` 里没有任何条目排序 UI / 逻辑，详见文末「待办：文献库与「本次搜索」的排序」。
+6. 划词提问（ask）的提示弹窗出现 3 秒后自动消失（2026-12-15 用户提出，**未开工**）。当前 `doAsk` 的 `setPop` 没有任何自动关闭，弹窗会一直挂到用户点 × 或下一次 `setPop`；详见文末「待办：划词提问（ask）弹窗 3 秒后自动消失」。
 
 ### 在办
 
 - 首次打开文章整篇文字被全选（关掉重开就正常）。
 - 一键中文版后端删除。
-
+- 划词「翻译 / 解释」弹窗可拖动（2026-12-15 用户提出，**实现中**，由 `popup-drag` 子代理负责；详见文末「待办：划词弹窗可拖动」）。
 ---
 
 
@@ -793,3 +795,85 @@ DSH 启动时把 `.env` 加载进 `process.env`，插件（跑在 host 进程里
 - 需求最早记录在本文件「设置页面（2026-11-23 新增需求）」一节（原第 117-165 行区域），其中第 3 条即「主题选择（四色）」，并注明「这个更适合放在阅读器工具栏而不是设置面板，因为是高频切换」。
 - 该节列的补做项里，LLM 配置区（按功能分别配 LLM）、Zotero 云端 API 区、翻译档位**均已完成**，**唯独主题选择未做**——这也是本节单独列出来的原因。
 - 顶部「当前状态快照 → 还没开工」第 2 条、以及「沿用旧 TODO 的未完成项」里的同名条目都指向本节。
+
+---
+
+## 待办：划词弹窗可拖动（2026-12-15 用户提出）
+
+用户原话：「翻译和解释的弹窗需要能够移动，现在是固定死的」。
+
+当前状态：**实现中（`popup-drag` 子代理）**。已立项，代码改动由 `popup-drag` 负责，本节只登记需求与落点，不重复动手。
+
+### 已知落点（用符号锚定，行号会漂）
+
+- 状态：`PaperView`（`function PaperView({ itemKey, ... })`）里的 `const [pop, setPop] = useState(null)`，注释写明形状 `{ x, y, text, loading, title }` 与 `pop.x / pop.y`。
+- 样式：全局样式里的 `.zr-pop{position:fixed;...}`，标题行是 `.zr-pop-head`。
+- 渲染：`PaperView` 返回的 JSX 末尾 `pop ? h('div', { className: 'zr-pop', style: { left: pop.x, top: pop.y } }, ...)`，含标题行 `.zr-pop-head` 与关闭按钮 `×`。
+- 初始坐标：`popXFromAnchor` / `popYFromAnchor`（取选区 `anchor.left`、`anchor.bottom + 8`，最小 8）；另有若干失败提示直接用 `{ x: 24, y: 24 }`。
+- 划词翻译 / 解释入口：`doSelection(kind)`（`kind` 为 `'translate' | 'explain'`）里 `setPop({ x: popXFromAnchor(selbar), y: popYFromAnchor(selbar), text: '', loading: true, title: ... })`；流式回填用 `setPop((prev) => (prev ? { ...prev, text, loading: false } : prev))`，保留了 `prev.x / prev.y`。
+
+### 现状与要做什么
+
+- `.zr-pop` 是 `position: fixed`，位置只由 `left: pop.x, top: pop.y` 决定，没有任何拖动逻辑（`client.js` 里 grep 不到 `popDrag` 之类符号，`pointerdown` 只出现在全选采证埋点里）。「固定死」的准确含义：坐标在 `setPop` 那一刻按选区锚点算完就定了，用户不能移动它。
+- 需要：弹窗可按住拖动（标题栏 `.zr-pop-head` 至少能当拖柄），拖动后的位置在结果回填时不被打回锚点；拖到视口外要有夹取。
+- 陷阱：`.zr-pop` 状态是共用的，除翻译 / 解释外，划词高亮 / 下划线 / 批注、批注失败提示等也走同一个 `pop` 状态。改这个节点/样式时别把这些提示弄坏。
+
+---
+
+## 待办：文献库与「本次搜索」的排序（2026-12-15 用户提出）
+
+用户原话：「需要为文献库里面的文章提供一个排序功能，和 zotero 一样，按照作者、发表年份、标题、期刊等排序。本次搜索里面也要有排序功能」。
+
+当前状态：**未开工**，只记录需求与落点。`LibraryView` 里**没有任何条目排序 UI 或逻辑**：`state.items` 原样交给 `renderItem` / `renderSearchedItem`；该区段内的 `.sort(` 只有专题树节点按 `countOf` 排（`countOf(b) - countOf(a) || a.name.localeCompare(b.name)`）以及 host 的 `collections` 统计排序，都不是文献条目的排序。
+
+### 已知落点
+
+- 视图：`function LibraryView({ t, onPick, sessionId, ctx, tab, setTab })`，三个 tab 是「全部文献库」`tab === 'library'`、「已打开的 PDF」`tab === 'papers'`、「本次搜索」`tab === 'searched'`。
+- 数据加载：`load(q, which)` 调 `useState` 的 `state = { loading, items, collections, total, error, ... }`；`which === 'searched'` 走 `/searched?sessionId=`，否则走 `/library`（有 `q` 时带搜索词）。加载后直接 `setState({ ..., items })`。
+- 渲染（library）：按专题树 `tree = { children: new Map(), items: [] }` + `renderNode` 逐级渲染；组内条目是 `...node.items.map(renderItem)`，组间按 `countOf` 排序；有搜索词时所有组强制展开。
+- 渲染（searched）：`state.items.map(renderSearchedItem)` 放进 `.zr-list`；`renderSearchedItem` 带复选框，删除模式由 `pickMode` / `pickedKeys` 管，`allKeys = state.items.map((item) => item.key)`。
+- 数据字段：host `/library` 与 `/searched` 都下发 `{ key, title, authors, year, publication, collections }`。`authors` 是 `item.creators.slice(0, 4)`（最多 4 人），`year` 是从 `date` 正则抠出的 4 位字符串（**可能为空串**），`publication` 是 `publicationTitle ?? bookTitle ?? proceedingsTitle ?? ''`。只靠现有字段就能做「作者 / 年份 / 标题 / 期刊」排序；要更完整的作者列表或精确日期得改 host。
+- 数据顺序：`/library` 默认 `limit = 400`（`clampInt(..., 1, 2000, 400)`），库查询是 `host/zotero.js` 里的 `ORDER BY i.dateModified DESC`；所以当前默认顺序是最近修改，不是标题或年份。
+
+### 要做什么
+
+- 「全部文献库」增加排序入口：按 **作者 / 发表年份 / 标题 / 期刊** 等字段排序，并支持升序 / 降序（对齐 Zotero 的列排序体验）。条目是挂在专题树分组里的，排序要作用于每个分组内的条目（`renderNode` 的 `node.items`），同时注意顶层 `tree.items` 这条路径；不能破坏折叠状态 `openGroups`、专题计数与点开 PDF 的交互。
+- 「本次搜索」同样要能排序，且要与 `pickMode` 勾选、全选、移除后的重新加载（`load('', 'searched')`）相容。建议排序做在渲染前的派生列表上，不改 `state.items` 原始顺序（按 `key` 比对的选中集合天然不受影响）。
+- 空值：`year` / `publication` 可能为空串，空值建议统一排最后；作者按多人比较。
+- 是否需要记住用户选的排序方式（localStorage，可参考现有的 `dsh-zotero-reader:openGroups`）与默认排序，动手前可先和用户确认。
+
+---
+
+## 待办：划词提问（ask）弹窗 3 秒后自动消失（2026-12-15 用户提出）
+
+用户原话：「再新增一条，ask的弹窗出现3s后会自动消失，因为本质上都是在会话这边提问，而不是在弹窗里，弹窗没必要持续存在的」。
+
+当前状态：**未开工**，只记录需求与落点。
+
+### 用户诉求
+
+- 划词工具条的「问」（ask）弹窗出现 **3 秒**后自动消失。
+- 理由（用户原话意思）：ask 本质是在会话这边提问——`doAsk` 把选中的引文写进当前会话的输入框/草稿，用户接着在会话输入框里补充问题再发送——弹窗里不是要看的结果，没必要一直挂着。
+
+### 现状（实测）
+
+- 入口：`PaperView` 里的 `doAsk = useCallback(() => { ... }, [selbar, info, visiblePage, itemKey, t, ctx, sessionId])`，由划词工具条的「问」按钮触发。
+- 行为：取 `selbar?.text`，拼 `关于《标题》第 N 页的这一段：\n\n> 引文\n\n` 的 prompt，调 `insertIntoComposer(ctx, sessionId, prompt)` 写进会话草稿。
+  - 成功：`setPop({ x: popXFromAnchor(sel), y: popYFromAnchor(sel), text: t('askInserted'), loading: false, title: t('askSelection') })`。文案「已放入下方输入框，补充问题后发送即可」。
+  - 会话未就绪（`insertIntoComposer` 返回假）：退化为 `navigator.clipboard.writeText(prompt)`，写成功后再 `setPop({ ..., text: t('askCopied'), title: t('askSelection') })`。文案「无法写入输入框（会话未就绪），已复制到剪贴板」。剪贴板也失败则不弹。
+- 落点都走 `PaperView` 的同一个 `pop` 状态（`const [pop, setPop] = useState(null)`），渲染成 `.zr-pop`（`position:fixed`），标题行 `.zr-pop-head` 里有标题和关闭按钮 `×`。
+- **没有自动关闭逻辑**：`doAsk` 里只有打开 popup 的 `setPop`；`pop` 既没有定时器也没有相关 `useEffect`（全文 `[pop]` 零命中）；能关掉它的只有点 `×`（`onClick: () => setPop(null)`）或后续 `setPop` 覆盖。所以 ask 提示目前会一直停留到用户手动关闭。
+
+### 与「弹窗可拖动」的关系
+
+- `popup-drag` 子代理在做的是通用 `.zr-pop` 的拖动（见上节「待办：划词弹窗可拖动」）。ask 弹窗也是 `.zr-pop`，同样可以拖；拖动与 3 秒自动消失**不冲突**，拖动只改位置，收口仍按 3 秒走。
+- 两个任务都在动 `PaperView` 的 `pop` 相关代码，先落地的一方要给另一方留好状态（例如若给 `pop` 增字段，自动关闭需要能识别「这条是 ask 提示」）。
+
+### 要做什么
+
+- ask 弹窗打开后启动一个 3000ms 定时器，到期 `setPop(null)`（或等价关闭）。重开 ask 应重置计时，不能叠加多个定时器；`×` 或下一次 `setPop` 关闭时应清掉；组件卸载时也要清理。
+- **必须按「ask 的提示」区分，不能把自动消失做成所有 `.zr-pop` 的通用行为**：
+  - 翻译 / 解释：`doSelection(kind)` 打开时 `loading: true`，流式回填 `setPop((prev) => prev ? { ...prev, text, loading: false } : prev)`，结果要在弹窗里读完——**不能自动消失**。
+  - ask：`loading: false`，`title === t('askSelection')`，正文只是 `t('askInserted')` / `t('askCopied')` 这类一次性确认提示。
+  - 其余同状态的提示：划词高亮 / 下划线 / 批注的失败提示、批注操作失败提示（`{ x: 24, y: 24 }` 那几处）也共用 `pop`，它们不属于本次需求，保持现状即可；若判定条件只看 `title` / `loading`，注意不要误伤它们。
+- 可考虑给 `pop` 加个 `kind` / `autoHideMs` 之类的字段来标记来源，但这是实现细节，动手前可先和用户或 `popup-drag` 对一下。

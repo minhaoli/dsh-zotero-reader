@@ -517,7 +517,7 @@ function applyInner(ctx, config = {}) {
    * 不再依赖 `connection`：鉴权已交给 webServer 的 auth 规则，
    * requestRejection 在 0.3.0 已删除，留着这个依赖只会多一个启动期等待项。
    */
-  ctx.inject(['webServer', 'llm', 'agentDefaultModel'], (rctx) => {
+  ctx.inject(['webServer', 'llm', 'agentDefaultModel', 'agents'], (rctx) => {
     try {
       rctx.effect(() => {
         const dispose = rctx.webServer.register({
@@ -1013,16 +1013,16 @@ function llmFacade(rctx, sessionId) {
   /**
    * `agents` 用来取「本会话当前模型」，见 host/translate.js 的 pickSelection。
    *
-   * 它**不在** ctx.inject 的点名列表里，而 Cordis 的 ctx 是 proxy：读未注入的
-   * 属性会抛错，不是返回 undefined。所以这里必须 try 包一下，取不到就当作
-   * 没有 —— 那会退回部署默认路由，仍是可用行为。
+   * 它已在 ctx.inject 里点名，所以 rctx.agents 可直接读。
    *
-   * 不把 `agents` 加进 ctx.inject 的原因：它只用于这条可选的增强路径，加进
-   * 注入列表会让整条路由在宿主的 agents 服务缺失时直接不可用，代价大过收益。
+   * 曾经这里写成 `try { agents = rctx.agents } catch {}` 并**不**注入 agents ——
+   * 那是错的：Cordis 的 ctx 是 proxy，未注入的属性会抛
+   * `cannot get property "agents" without inject`，被 try 吞掉后变成 null，
+   * 于是 explain 永远退回部署默认模型，且没有任何报错。日志里
+   * `selection:attempt model=deepseek-v4.1-flash` 而用户会话选的是别的模型，
+   * 就是这条被吞掉的结果。必须真正注入才能拿到会话模型。
    */
-  let agents = null
-  try { agents = rctx.agents ?? null } catch { agents = null }
-  return { llm: rctx.llm, agentDefaultModel: rctx.agentDefaultModel, agents, sessionId }
+  return { llm: rctx.llm, agentDefaultModel: rctx.agentDefaultModel, agents: rctx.agents, sessionId }
 }
 
 /**
