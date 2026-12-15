@@ -39,8 +39,10 @@
     "sortPublication": "Journal",
     "sortAsc": "Ascending",
     "sortDesc": "Descending",
-    "sortHint": "Sort by title, author, year, or journal",
-    "sortClear": "Clear sorting"
+    "sortHint": "Sort by title, author, year, journal, date added, or search time",
+    "sortClear": "Clear sorting",
+    "sortAdded": "Date added",
+    "sortSearchedAt": "Search time"
   },
   "config": {
     "catalogLoading": "Loading the available model catalog…",

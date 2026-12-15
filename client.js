@@ -121,8 +121,10 @@ window.__ModuleLoader__.load({
       sortPublication: '期刊',
       sortAsc: '升序',
       sortDesc: '降序',
-      sortHint: '按标题、作者、年份或期刊排序',
+      sortHint: '按标题、作者、年份、期刊、添加时间或搜索时间排序',
       sortClear: '清除排序',
+      sortAdded: '添加时间',
+      sortSearchedAt: '搜索时间',
       empty: '让 AI 搜索你的 Zotero 文献，搜到的文章会出现在这里；点一篇即可开始阅读。',
       browse: '浏览文献库',
       searchPlaceholder: '搜索标题、作者、期刊…',
@@ -352,8 +354,10 @@ window.__ModuleLoader__.load({
       sortPublication: 'Journal',
       sortAsc: 'Ascending',
       sortDesc: 'Descending',
-      sortHint: 'Sort by title, author, year, or journal',
+      sortHint: 'Sort by title, author, year, journal, date added, or search time',
       sortClear: 'Clear sorting',
+      sortAdded: 'Date added',
+      sortSearchedAt: 'Search time',
       empty: 'Ask the assistant to search your Zotero library; results appear here. Click one to read.',
       browse: 'Browse library',
       searchPlaceholder: 'Search title, author, journal…',
@@ -2691,8 +2695,8 @@ window.__ModuleLoader__.load({
 
     /* ---------------------------------------------------- 文献库列表 */
 
-    /** 排序字段：'' = 原始顺序（默认），其余四个字段按 Zotero 常用维度。 */
-    const LIB_SORT_FIELDS = ['', 'author', 'year', 'title', 'publication']
+    /** 排序字段：'' = 原始顺序（默认）；除标题/作者/年份/期刊外，还能按「添加时间」与（本次搜索的）「搜索时间」排序。 */
+    const LIB_SORT_FIELDS = ['', 'author', 'year', 'title', 'publication', 'added', 'searchedAt']
     const LIB_SORT_KEY = 'dsh-zotero-reader:sort'
     /** 排序菜单里的字段顺序与文案 key（原始顺序单独作为最后一项）。 */
     const LIB_SORT_MENU = [
@@ -2700,7 +2704,10 @@ window.__ModuleLoader__.load({
       { field: 'author', label: 'sortAuthor' },
       { field: 'year', label: 'sortYear' },
       { field: 'publication', label: 'sortPublication' },
+      { field: 'added', label: 'sortAdded' },
     ]
+    /** 「本次搜索」多一个「搜索时间」：那批条目是 AI 在对话里搜出来的，记了命中时间戳。 */
+    const SEARCHED_SORT_MENU = [...LIB_SORT_MENU, { field: 'searchedAt', label: 'sortSearchedAt' }]
     const LIB_SORT_TEXT_OPTS = { sensitivity: 'base' }
 
     /** 读取上次的排序选择；坏数据 / 隐私模式下回退默认（原始顺序）。 */
@@ -2725,6 +2732,18 @@ window.__ModuleLoader__.load({
      * 降序都排在最后。作者返回「非空作者名数组」，按数组顺序逐个比较。
      */
     function libSortKey(field, item) {
+      if (field === 'added') {
+        // Zotero 的 dateAdded 是 'YYYY-MM-DD HH:MM:SS'（本地时间）；解析成毫秒再比较。
+        const raw = String(item?.dateAdded ?? '').trim()
+        if (!raw) return null
+        const ms = Date.parse(raw.replace(' ', 'T'))
+        return Number.isFinite(ms) ? ms : null
+      }
+      if (field === 'searchedAt') {
+        // 本次搜索：AI 在对话里命中这篇的时间（毫秒时间戳）；旧数据没有就沉底。
+        const ms = Number(item?.searchedAt)
+        return Number.isFinite(ms) && ms > 0 ? ms : null
+      }
       if (field === 'year') {
         const raw = String(item?.year ?? '').trim()
         const n = Number(raw)
@@ -3026,12 +3045,15 @@ window.__ModuleLoader__.load({
       /**
        * 排序入口：只有一个纯图标（无文字、无当前方向）；具体字段/方向点开菜单才看得见。
        * library tab 放在搜索框行、刷新按钮 ⟳ 左侧；searched tab 没有搜索行，
-       * 放在「移除记录」工具栏最左侧。
-       * 菜单是一列字段：标题/作者/年份/期刊。点非当前字段 = 切到该字段（沿用当前方向）；
-       * 点当前字段 = 翻转升/降序。当前字段行尾显示 ↑/↓，其余行无记号。
-       * 已选字段时菜单底部有一个淡色的「清除排序」，回到默认顺序；界面不出现「原始顺序」字样。
+       * 放在「移除记录」工具栏最右侧（移除记录按钮右边）。
+       * 菜单是一列字段：标题/作者/年份/期刊/添加时间，（searched tab）搜索时间。
+       * 点非当前字段 = 切到该字段（沿用当前方向）；点当前字段 = 翻转升/降序。
+       * 当前字段行尾显示 ↑/↓，其余行无记号。已选字段时菜单底部有淡色「清除排序」。
        * 只影响渲染用的派生数组：state.items 原始顺序不动。papers tab 不渲染（sortControl 为 null）。
        */
+      const sortMenuItems = tab === 'searched' ? SEARCHED_SORT_MENU : LIB_SORT_MENU
+      /** 生效的排序：菜单里没有的字段（如从本次搜索带来的 searchedAt 到了文献库）当作未排序。 */
+      const curSort = sortMenuItems.some((m) => m.field === sort.field) ? sort : { field: '', dir: sort.dir }
       const sortToggle = () => setSortOpen((prev) => !prev)
       const sortControl = tab === 'papers' ? null : h('div', { className: 'zr-sortbox', ref: sortBoxRef },
           h('button', {
@@ -3051,16 +3073,16 @@ window.__ModuleLoader__.load({
             ref: sortMenuRef,
             'aria-label': t('sortLabel'),
           },
-            ...LIB_SORT_MENU.map(({ field, label }) => {
-              const active = sort.field === field
-              const dirArrow = active ? (sort.dir === 'desc' ? '↓' : '↑') : ''
+            ...sortMenuItems.map(({ field, label }) => {
+              const active = curSort.field === field
+              const dirArrow = active ? (curSort.dir === 'desc' ? '↓' : '↑') : ''
               return h('button', {
                 key: field,
                 type: 'button',
                 className: 'zr-sortitem',
                 role: 'menuitemradio',
                 'aria-checked': active ? 'true' : 'false',
-                'aria-label': t(label) + (active ? ' · ' + (sort.dir === 'desc' ? t('sortDesc') : t('sortAsc')) : ''),
+                'aria-label': t(label) + (active ? ' · ' + (curSort.dir === 'desc' ? t('sortDesc') : t('sortAsc')) : ''),
                 'data-field': field,
                 'data-on': active ? '1' : '0',
                 onClick: () => pickSortField(field),
@@ -3069,7 +3091,7 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'zr-sortitem-arrow', 'aria-hidden': 'true' }, dirArrow),
               )
             }),
-            sort.field ? h('button', {
+            curSort.field ? h('button', {
               type: 'button',
               className: 'zr-sortreset',
               role: 'menuitem',
@@ -3180,7 +3202,7 @@ window.__ModuleLoader__.load({
        * 只在这里为渲染生成新数组（元素仍是原 item 引用）。
        * pickedKeys / allKeys / removePicked 全部继续基于 state.items。
        */
-      const sortedItems = sortLibItems(state.items, sort)
+      const sortedItems = sortLibItems(state.items, curSort)
       /** 全选复选框的三种状态：全选 / 半选 / 未选。 */
       const allKeys = state.items.map((item) => item.key)
       const pickedCount = allKeys.filter((k) => pickedKeys.has(k)).length
@@ -3274,8 +3296,6 @@ window.__ModuleLoader__.load({
            * 都点明「记录」。这是本功能唯一容易出误解的地方。
            */
           h('div', { className: 'zr-pick-bar' },
-            // 排序图标：本次搜索没有搜索框行，放在移除记录工具栏最左侧（与 library 的搜索行图标同位）。
-            sortControl,
             pickMode
               ? [
                 h('label', { className: 'zr-pick-all', key: 'all' },
@@ -3310,6 +3330,8 @@ window.__ModuleLoader__.load({
                 onClick: () => setPickMode(true),
                 title: t('searchedRemoveHint'),
               }, t('searchedEnterPick')),
+            // 排序图标：本次搜索没有搜索框行，放在工具栏最右侧（移除记录按钮右边）。
+            sortControl,
           ),
           removeError ? h('div', { className: 'zr-err', style: { margin: '0 0 6px' } }, removeError) : null,
           pickMode ? h('div', { className: 'zr-pick-note' }, t('searchedPickNote')) : null,
@@ -3383,7 +3405,7 @@ window.__ModuleLoader__.load({
             ...[...node.children.values()]
               .sort((a, b) => countOf(b) - countOf(a) || a.name.localeCompare(b.name))
               .map((child) => renderNode(child, depth + 1, path)),
-            ...sortLibItems(node.items, sort).map(renderItem),
+            ...sortLibItems(node.items, curSort).map(renderItem),
           ] : null,
         )
       }
@@ -3394,7 +3416,7 @@ window.__ModuleLoader__.load({
           ...[...tree.children.values()]
             .sort((a, b) => countOf(b) - countOf(a) || a.name.localeCompare(b.name))
             .map((child) => renderNode(child, 0, '')),
-          ...sortLibItems(tree.items, sort).map(renderItem),
+          ...sortLibItems(tree.items, curSort).map(renderItem),
         ),
       )
     }
@@ -3966,6 +3988,30 @@ window.__ModuleLoader__.load({
     let paneWidthHint = 0
 
     /* ------------------------------------------------------- 论文视图 */
+
+    /**
+     * 清掉仍锚在 PDF 查看器上的原生选区。
+     *
+     * 为什么需要：切换/重开文档时查看器复用同一个 host，先 host.innerHTML='' 再 setDocument。
+     * 但清空 DOM 并不会清掉 document 的 Selection —— 旧 Range 会被浏览器重锚到幸存祖先，
+     * 新文本层一插进来就被并进区间。pdf.js 6.5 的选区渲染叠层（DrawLayer）只要看到非折叠
+     * 选区且端点在文本层之外，就会把区间扩成整个文本层并涂蓝 → 打开新 PDF 默认「全选」。
+     * 在清空 host 之前、以及 setDocument 之前各调一次；只清与查看器相交的选区，
+     * 不碰聊天区或输入框里的选区。
+     */
+    function dropStaleViewerSelection(host) {
+      try {
+        const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null
+        if (!host || !sel || !sel.rangeCount) return
+        for (let i = 0; i < sel.rangeCount; i++) {
+          const r = sel.getRangeAt(i)
+          if ((r.intersectsNode && r.intersectsNode(host)) || host.contains(r.startContainer) || host.contains(r.endContainer)) {
+            sel.removeAllRanges()
+            return
+          }
+        }
+      } catch { /* 清不掉不影响阅读 */ }
+    }
 
     function PaperView({ itemKey, t, onBack, topError, ctx, sessionId, bare, active = true }) {
       const theme = useReaderTheme()
@@ -5027,6 +5073,7 @@ window.__ModuleLoader__.load({
          * 里面有 .pdfViewerContainer 承载页面。class 名必须和 pdf_viewer.css 一致，
          * 否则那 168KB 样式全部落空（实测过：结构不对时页面是纯白无样式）。
          */
+        dropStaleViewerSelection(host)
         host.innerHTML = ''
         const container = document.createElement('div')
         container.className = 'zr-pdfviewer-container'
@@ -5433,6 +5480,7 @@ window.__ModuleLoader__.load({
              * 这里管「pagesinit 是否已经消费过它那一次恢复」。
              */
             resumeByInitRef.current = false
+            dropStaleViewerSelection(host)
             viewer.setDocument(pdf.doc)
             linkService.setDocument(pdf.doc, null)
             reportDiag({ event: 'viewer:doc-set', pages: pdf.doc.numPages })

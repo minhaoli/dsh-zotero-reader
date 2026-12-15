@@ -185,7 +185,7 @@ WITH pdf AS (
   JOIN fieldsCombined f ON f.fieldID = d.fieldID
   WHERE f.fieldName IN ('title','abstractNote','date','DOI','publicationTitle','language','url')
 )
-SELECT i.itemID, i.key, t.typeName,
+SELECT i.itemID, i.key, t.typeName, i.dateAdded, i.dateModified,
        MAX(CASE WHEN m.fieldName='title' THEN m.value END) AS title,
        MAX(CASE WHEN m.fieldName='abstractNote' THEN m.value END) AS abstract,
        MAX(CASE WHEN m.fieldName='date' THEN m.value END) AS date,
@@ -321,6 +321,9 @@ export async function loadLibrary(config, cacheDir) {
         /** PDF 附件的 itemKey —— 批注挂在附件上，读写都要用它 */
         attachmentKey: row.attachKey,
         title: row.title ?? '(无标题)',
+        /** Zotero 的添加时间（YYYY-MM-DD HH:MM:SS，本地时间）；排序「添加时间」用 */
+        dateAdded: row.dateAdded ?? '',
+        dateModified: row.dateModified ?? '',
         abstract: row.abstract ?? '',
         date: row.date ?? '',
         year: (String(row.date ?? '').match(/\d{4}/) ?? [''])[0],

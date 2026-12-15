@@ -66,7 +66,7 @@ check('切 tab / 换搜索词时清空选中', /setPickedKeys\(new Set\(\)\)[\s\
 check('searched 分支用的是专用渲染（不影响 library 树的 renderItem）',
   /sortedItems\.map\(renderSearchedItem\)/.test(clientSrc))
 check('searched 排序只作用于派生数组（不改 state.items 原始顺序）',
-  /const sortedItems = sortLibItems\(state\.items, sort\)/.test(clientSrc)
+  /const sortedItems = sortLibItems\(state\.items, (?:sort|curSort)\)/.test(clientSrc)
   && /const allKeys = state\.items\.map\(\(item\) => item\.key\)/.test(clientSrc)
   && !/state\.items\.(?:sort|reverse|splice)\(/.test(clientSrc))
 

@@ -39,8 +39,10 @@
     "sortPublication": "期刊",
     "sortAsc": "升序",
     "sortDesc": "降序",
-    "sortHint": "按标题、作者、年份或期刊排序",
-    "sortClear": "清除排序"
+    "sortHint": "按标题、作者、年份、期刊、添加时间或搜索时间排序",
+    "sortClear": "清除排序",
+    "sortAdded": "添加时间",
+    "sortSearchedAt": "搜索时间"
   },
   "config": {
     "catalogLoading": "正在读取可用模型目录…",

@@ -174,6 +174,8 @@ function applyInner(ctx, config = {}) {
    * 落盘时也保持这个分桶结构（`{ 会话id: [key...] }`），重启后隔离关系不变。
    */
   const searched = new Map()
+  /** 会话 → Map(itemKey → 命中时间毫秒)。可能缺失（旧数据 / 旧会话）。 */
+  const searchedAt = new Map()
   const state = { libraryCache: null, libraryAt: 0 }
 
   // 数据目录：显式配置 > 环境变量 > ~/.dsh-zotero-reader。
@@ -185,6 +187,8 @@ function applyInner(ctx, config = {}) {
   const cacheDir = path.join(dataDir, 'cache')
   /** 搜索记录落盘位置：按会话分桶，重启后仍能取回各自的清单。 */
   const searchedFile = path.join(dataDir, 'searched.json')
+  /** 「本次搜索」每个条目的命中时间：{ sessionId: { key: ms } }，单放一份不破坏 searched.json 的旧格式。 */
+  const searchedAtFile = path.join(dataDir, 'searched-at.json')
 
   /**
    * 宿主侧诊断出口。
@@ -205,6 +209,21 @@ function applyInner(ctx, config = {}) {
       for (const [id, list] of Object.entries(saved)) {
         if (Array.isArray(list)) {
           searched.set(normalizeSessionId(id), list.filter((k) => typeof k === 'string'))
+        }
+      }
+    }
+  } catch { /* 首次运行没有这个文件，属正常 */ }
+  /** 读回搜索时间；文件不存在或内容坏了就当没有（旧条目会按「无时间」沉底）。 */
+  try {
+    const savedAt = JSON.parse(fs.readFileSync(searchedAtFile, 'utf8'))
+    if (savedAt && typeof savedAt === 'object' && !Array.isArray(savedAt)) {
+      for (const [id, map] of Object.entries(savedAt)) {
+        if (map && typeof map === 'object' && !Array.isArray(map)) {
+          const inner = new Map()
+          for (const [key, at] of Object.entries(map)) {
+            if (typeof at === 'number' && Number.isFinite(at)) inner.set(key, at)
+          }
+          if (inner.size > 0) searchedAt.set(normalizeSessionId(id), inner)
         }
       }
     }
@@ -444,10 +463,15 @@ function applyInner(ctx, config = {}) {
       reportHostDiag({ event: 'host:onHits', rawSessionId: String(sessionId ?? ''), key: id, hits: keys.length })
       if (!id || keys.length === 0) return
       const list = searched.get(id) ?? []
+      const atMap = searchedAt.get(id) ?? new Map()
+      const now = Date.now()
       for (const key of keys) {
         if (!list.includes(key)) list.push(key)
+        // 搜索时间：命中即记为本次时间（重新搜到会刷新）；同一批命中共用 now。
+        atMap.set(key, now)
       }
       searched.set(id, list)
+      searchedAt.set(id, atMap)
       persistSearched()
     },
   }))
@@ -463,6 +487,13 @@ function applyInner(ctx, config = {}) {
       const obj = {}
       for (const [id, list] of searched) obj[id] = list
       fs.writeFileSync(searchedFile, JSON.stringify(obj, null, 2), 'utf8')
+      const atObj = {}
+      for (const [id, map] of searchedAt) {
+        const inner = {}
+        for (const [key, at] of map) inner[key] = at
+        atObj[id] = inner
+      }
+      fs.writeFileSync(searchedAtFile, JSON.stringify(atObj, null, 2), 'utf8')
     } catch (error) {
       console.warn('[dsh-zotero-reader] 保存搜索记录失败:', error?.message ?? error)
     }
@@ -483,7 +514,7 @@ function applyInner(ctx, config = {}) {
   } catch { /* 没有数据目录就不持久化，只保留内存缓存 */ }
 
   const deps = {
-    findItem, documentOf, library, docs, searched, settings, dataDir, cacheDir, ctx,
+    findItem, documentOf, library, docs, searched, searchedAt, settings, dataDir, cacheDir, ctx,
     writeConfig,
     /**
      * 网络出口。
@@ -1431,6 +1462,7 @@ async function handleRequest(rctx, req, res, deps) {
           year: item.year,
           publication: item.publication,
           collections: item.collections,
+          dateAdded: item.dateAdded ?? '',
         })),
       })
       return
@@ -1449,6 +1481,7 @@ async function handleRequest(rctx, req, res, deps) {
       if (keys.length === 0) return sendJson(res, 200, { items: [] })
       const lib = await deps.library()
       const byKey = new Map(lib.items.map((item) => [item.itemKey, item]))
+      const atByKey = deps.searchedAt?.get(sessionId)
       const items = keys
         .map((key) => byKey.get(key))
         .filter(Boolean)
@@ -1459,6 +1492,8 @@ async function handleRequest(rctx, req, res, deps) {
           year: item.year,
           publication: item.publication,
           collections: item.collections,
+          dateAdded: item.dateAdded ?? '',
+          searchedAt: atByKey?.get(item.itemKey) ?? null,
         }))
       return sendJson(res, 200, { items })
     }
@@ -1487,6 +1522,12 @@ async function handleRequest(rctx, req, res, deps) {
       // 删光了就整条会话删掉，别留一个空数组在文件里
       if (after.length === 0) deps.searched.delete(sessionId)
       else deps.searched.set(sessionId, after)
+      // 搜索时间同步清理（旧数据可能没有这一份，缺失时跳过）
+      const atMap = deps.searchedAt?.get(sessionId)
+      if (atMap) {
+        for (const k of [...atMap.keys()]) if (!after.includes(k)) atMap.delete(k)
+        if (atMap.size === 0) deps.searchedAt.delete(sessionId)
+      }
 
       // 走 deps：handleRequest 在模块顶层，闭包里的 persistSearched 它看不见
       deps.persistSearched()
@@ -1510,6 +1551,7 @@ async function handleRequest(rctx, req, res, deps) {
     if (sub === '/searched/clear' && method === 'POST') {
       const sessionId = normalizeSessionId(url.searchParams.get('sessionId'))
       deps.searched.delete(sessionId)
+      deps.searchedAt?.delete(sessionId)
       /**
        * 清空同样要落盘 —— 原先这里只 delete 内存，重启后
        * searched.json 里那份又会被读回来，「清空」等于没做。
