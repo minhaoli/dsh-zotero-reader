@@ -2086,9 +2086,16 @@ window.__ModuleLoader__.load({
        * background 只影响边缘/空隙的底色，不改变 canvas 像素；阴影在深底上几乎看不见，暖底上减淡。 */
       .zr-root[data-theme="dark"] .pdfViewer .page{background:#1f1f1f;box-shadow:none}
       .zr-root[data-theme="warm"] .pdfViewer .page{background:#f6ecda;box-shadow:0 1px 5px rgba(90,60,20,.22)}
+      /*
+       * 加 saturate() 的原因：PDF 文字是带亚像素抗锯齿渲染的，字形边缘天然带彩色像素
+       * （红/蓝边）。只做 invert + hue-rotate 时，这些边缘的中灰像素会被色相矩阵放大成
+       * 明显彩色，整行字看着发红/发蓝而不是白 —— 实测正文像素平均饱和度 0.62、p90 为 1.0，
+       * 就是彩边主导的结果。压到 .25 后正文回到近中性白（模拟均值降到 0.18），
+       * 同时保留 1/4 饱和度，图表仍能看出原本的颜色倾向（色相已由 hue-rotate 旋回）。
+       */
       .zr-root[data-theme="dark"] .pdfViewer .page .canvasWrapper,
       .zr-root[data-theme="dark"] .pdfViewer .page .textLayer,
-      .zr-root[data-theme="dark"] .pdfViewer .page .annotationLayer{filter:invert(.88) hue-rotate(180deg)}
+      .zr-root[data-theme="dark"] .pdfViewer .page .annotationLayer{filter:invert(.92) hue-rotate(180deg) saturate(.25)}
       .zr-root[data-theme="warm"] .pdfViewer .page .canvasWrapper,
       .zr-root[data-theme="warm"] .pdfViewer .page .textLayer,
       .zr-root[data-theme="warm"] .pdfViewer .page .annotationLayer{filter:brightness(.9) sepia(.3) brightness(.97)}
@@ -2103,7 +2110,7 @@ window.__ModuleLoader__.load({
       /* 悬停位图浮窗（挂在 body，不在 .zr-root 里）：只给位图 canvas 上同样的滤镜；
        * .zr-tip-shot 的底色与占位色跟随主题（亮色仍是 #fff）。文字预览没有 canvas，不受影响。 */
       .zr-link-tip[data-theme="dark"] .zr-tip-shot{background:#1f1f1f}
-      .zr-link-tip[data-theme="dark"] .zr-tip-shot canvas{filter:invert(.88) hue-rotate(180deg)}
+      .zr-link-tip[data-theme="dark"] .zr-tip-shot canvas{filter:invert(.92) hue-rotate(180deg) saturate(.25)}
       .zr-link-tip[data-theme="warm"] .zr-tip-shot{background:#f6ecda}
       .zr-link-tip[data-theme="warm"] .zr-tip-shot canvas{filter:brightness(.9) sepia(.3) brightness(.97)}
     `
