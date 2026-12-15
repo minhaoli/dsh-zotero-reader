@@ -526,402 +526,6 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    /* zr:select-instrumentation:start */
-    /**
-     * ============ 首屏全选缺陷：运行期埋点（诊断代码，定根因后整段删除） ============
-     *
-     * TODO.md「全选缺陷」已把静态方向排尽：宿主无选区写入调用、插件在
-     * `pagesinit`/`resume`/`decoratePage` 里不碰选区、pdf.js 的 endOfContent
-     * 放大器在 Chromium≥148 不启用。静态上不存在能全选的代码，只剩运行期现场。
-     *
-     * 所以这里**只观察、不改行为**：把能写入选区的原生入口包起来，谁第一个
-     * 写出非折叠选区，就把调用栈与几何现场报给 reportDiag。
-     *
-     * 关于本段出现 Selection/Range 写入 API 的名字：`check-find.mjs` 的硬守卫
-     * 禁止的是插件**主动调用**它们写选区；本函数除 `orig.apply(...)` 原样转交外
-     * 无任何副作用，属于包装而非调用。守卫用 `zr:select-instrumentation` 标记
-     * 把这一段剔除后再扫描其余正文，真防线（正文零写入）不受影响；标记全区唯一。
-     *
-     * 生效窗口很窄：仅当这篇从没打开过（调用方按 savedPos 为空判定）才 arm。
-     *
-     * **窗口按「渲染」而不是「墙钟」关。** 上一版是 arm 之后固定 3 秒软超时，
-     * 实测那篇文档 `setDocument-total` 就要 3.9 秒，等首屏 canvas/textLayer 画完
-     * 早已越过 3 秒 —— 日志里 `writes: []` 不是「没人写选区」，而是**窗口早关了**。
-     * 所以现在：arm 仍在 setDocument 之前（要留装载前那个「非折叠但零字符」的
-     * 幽灵选区现场），但 disarm 的时钟从**第一次 pagerendered** 才开始跑：
-     * 软超时 3 秒、硬兜底 5 秒，且每再画完一页把软超时续到「最后一页 +1.5 秒」
-     * （不越过硬截止）。若 arm 之后 8 秒连一次 pagerendered 都没来（异常），
-     * 用绝对看门狗 disarm，避免 patch 泄漏在原型上。
-     *
-     * 锚点为什么取 pagerendered：pdf.js 在 canvas 真正画完时派发它，本文件
-     * 的性能探针（perf:summary）与「首屏揭遮罩」都用同一个锚点，属于已被本
-     * 项目验证过的事件；比 rAF（画完还会再跑几百帧）和定时器（主线程一堵就漂）
-     * 都更贴近「全选可能发生的那一刻」。eventBus 拿不到时，退化成 MutationObserver
-     * 观察 `.textLayer` 出现（textLayer 由 pdf.js 在该页渲染流程里创建），
-     * 同一套 markPaint 入口，判据不同但时钟一致。
-     *
-     * 本段还带一条**临时兜底**（select:auto-cleared）：首屏画完后查两次选区，
-     * 命中「跨页/整页」且「用户没在选」就 removeAllRanges。这是权宜之计，
-     * 定位根因后应连同本段一起删除。
-     */
-    function installSelectionProbe(opts) {
-      const { itemKey, eventBus, host } = opts || {}
-      try {
-        if (typeof document === 'undefined' || typeof window === 'undefined') return null
-        const selProto = typeof Selection !== 'undefined' ? Selection.prototype : null
-        const rangeProto = typeof Range !== 'undefined' ? Range.prototype : null
-        if (!selProto || !rangeProto) return null
-
-        /** 当前选区摘要。任何一步失败都降级成「空选区」，绝不影响调用方。 */
-        const snapshot = () => {
-          try {
-            const s = window.getSelection()
-            if (!s) return { count: 0, collapsed: true, chars: 0 }
-            return { count: s.rangeCount, collapsed: s.rangeCount === 0 ? true : s.isCollapsed, chars: (s.toString() || '').length }
-          } catch { return { count: 0, collapsed: true, chars: 0 } }
-        }
-        /** 取 8 帧足够覆盖 pdf.js → 插件 → React 三层，再长只是撑大日志。 */
-        const callStack = () => {
-          try { return String(new Error().stack || '').split('\n').slice(1, 9).map((l) => l.trim()).join(' | ') } catch { return '' }
-        }
-        /** 节点/范围压成一行，避免把整个 DOM 塞进日志。 */
-        const describe = (n, d = 0) => {
-          try {
-            if (n == null || typeof n !== 'object') return String(n)
-            if (n.nodeType === 1) {
-              const cls = String(n.className || '').split(/\s+/).filter(Boolean).slice(0, 3).join('.')
-              return `<${n.tagName}${cls ? '.' + cls : ''}${n.id ? '#' + n.id : ''}>`
-            }
-            if (n.nodeType === 3) return `#text(${String(n.data || '').slice(0, 16)})`
-            if (n.nodeType === 9) return '#document'
-            if ('startContainer' in n && d < 2) return `Range(${describe(n.startContainer, d + 1)}@${n.startOffset}→${describe(n.endContainer, d + 1)}@${n.endOffset};c=${n.collapsed})`
-            return String(n)
-          } catch { return '?' }
-        }
-        /** endOfContent 是 pdf.js 的选区放大器载体，顺手记一份几何现场。 */
-        const endOfContentGeom = () => {
-          try {
-            const el = document.querySelector('.endOfContent')
-            if (!el) return null
-            const r = el.getBoundingClientRect()
-            const cs = window.getComputedStyle(el)
-            return { rect: { t: Math.round(r.top), h: Math.round(r.height) }, display: cs.display, pos: cs.position }
-          } catch { return null }
-        }
-
-        /** 选区两端的压缩描述：谁设的、设在哪，一眼能看出来源。 */
-        const describeSel = (s) => {
-          try {
-            if (!s || s.rangeCount === 0) return { anchor: null, focus: null }
-            return {
-              anchor: describe(s.anchorNode),
-              anchorOffset: s.anchorOffset,
-              focus: describe(s.focusNode),
-              focusOffset: s.focusOffset,
-              type: String(s.type || ''),
-            }
-          } catch { return { anchor: null, focus: null } }
-        }
-
-        /**
-         * 节点是否落在文本层/页容器/endOfContent 里。
-         * `atArm` 那条「rangeCount=1、非折叠、chars=0」的幽灵选区如果锚点在这三者上，
-         * 基本就能确定是 pdf.js 首屏渲染自建的，而不是用户上一次的遗留。
-         */
-        const inTextLayer = (n) => {
-          try {
-            const el = n && n.nodeType === 1 ? n : (n && n.parentElement) || null
-            if (!el || !el.closest) return { textLayer: false, page: '', endOfContent: false }
-            const tl = el.closest('.textLayer')
-            const pg = el.closest('.page')
-            return {
-              textLayer: !!tl,
-              page: pg ? String(pg.dataset?.pageNumber ?? pg.getAttribute('data-page-number') ?? '') : '',
-              endOfContent: !!el.closest('.endOfContent'),
-            }
-          } catch { return { textLayer: false, page: '', endOfContent: false } }
-        }
-
-        /** 一页文本层的总字数，给「整页被选中」判据做分母。 */
-        const pageTextLen = (pageEl) => {
-          try {
-            let n = 0
-            const spans = pageEl.querySelectorAll('.textLayer span')
-            for (const el of spans) n += (el.textContent || '').length
-            return n
-          } catch { return 0 }
-        }
-
-        /**
-         * 临时兜底用的**保守**判据（见文件头说明：权宜之计，定根因后删）。
-         *
-         * 只有同时满足才认定「异常全选」：
-         *   ① 非折叠且有字，且字数 ≥ 80（正常点一下、选一个词永远到不了）；
-         *   ② 要么跨页（start/end 不在同一个 .page），要么覆盖单页文本层的 ≥80%。
-         * 用户在单页里正常拖选一段话，两条都不满足 —— 这是不误伤的核心。
-         */
-        const abnormalSelection = () => {
-          try {
-            const s = window.getSelection()
-            if (!s || s.rangeCount === 0 || s.isCollapsed) return null
-            const chars = String(s.toString() || '').length
-            if (chars < 80) return null
-            const r = s.getRangeAt(0)
-            const nodeEl = (n) => (n && n.nodeType === 1 ? n : (n && n.parentElement) || null)
-            const sPage = nodeEl(r.startContainer)?.closest?.('.page') || null
-            const ePage = nodeEl(r.endContainer)?.closest?.('.page') || null
-            const multiPage = !!sPage && !!ePage && sPage !== ePage
-            let ratio = 0
-            if (sPage && sPage === ePage) {
-              const total = pageTextLen(sPage)
-              ratio = total > 0 ? chars / total : 0
-            }
-            const fullPage = !!sPage && sPage === ePage && ratio >= 0.8
-            if (!multiPage && !fullPage) return null
-            const pageNo = (el) => { try { return el ? String(el.dataset?.pageNumber ?? el.getAttribute('data-page-number') ?? '') : '' } catch { return '' } }
-            return {
-              chars,
-              multiPage,
-              ratio: Math.round(ratio * 100) / 100,
-              pageNos: [pageNo(sPage), pageNo(ePage)].filter(Boolean),
-              ...describeSel(s),
-              ...inTextLayer(r.startContainer),
-            }
-          } catch { return null }
-        }
-
-        /**
-         * 用户意图跟踪：兜底**绝不**在用户正在拖选时动手。
-         * selectstart 覆盖键盘/程序之外的真实拖选；pointerdown/mousedown 覆盖
-         * 「已经按下但还没产生 selectstart」的那几十毫秒；lastInput 留 1.2 秒余量。
-         */
-        let pointerDown = false
-        let userSelecting = false
-        let lastUserInputAt = 0
-        const markInput = (down) => {
-          try {
-            if (down) { pointerDown = true } else { pointerDown = false; userSelecting = false }
-            lastUserInputAt = Date.now()
-          } catch { /* 忽略 */ }
-        }
-        const onPointerDown = () => markInput(true)
-        const onPointerUp = () => markInput(false)
-        const onMouseDown = () => markInput(true)
-        const onMouseUp = () => markInput(false)
-
-        const selAtArm = snapshot()
-        const armedAt = Date.now()
-        const saved = []      // [holder, key, 原函数引用] —— disarm 时据此还原
-        const writes = []     // 限流：最多记 12 次写入
-        let done = false
-        let softTimer = 0
-        let hardTimer = 0
-        let watchdogTimer = 0
-        let tailTimer = 0
-
-        /** 统一收尾：清定时器、摘监听（含 eventBus/MutationObserver）、逐个还原 patch、报一条 disarmed。幂等。 */
-        const disarm = (reason) => {
-          if (done) return
-          done = true
-          try { clearTimeout(softTimer) } catch { /* 忽略 */ }
-          try { clearTimeout(hardTimer) } catch { /* 同上 */ }
-          try { clearTimeout(watchdogTimer) } catch { /* 同上 */ }
-          try { clearTimeout(tailTimer) } catch { /* 同上 */ }
-          try { document.removeEventListener('selectstart', onSelectStart, true) } catch { /* 同上 */ }
-          try { document.removeEventListener('pointerdown', onPointerDown, true) } catch { /* 同上 */ }
-          try { document.removeEventListener('pointerup', onPointerUp, true) } catch { /* 同上 */ }
-          try { document.removeEventListener('mousedown', onMouseDown, true) } catch { /* 同上 */ }
-          try { document.removeEventListener('mouseup', onMouseUp, true) } catch { /* 同上 */ }
-          try { eventBus?.off?.('pagerendered', onPageRendered) } catch { /* 老版本没有 off */ }
-          try { mo?.disconnect() } catch { /* 同上 */ }
-          for (const [holder, key, orig] of saved) {
-            try { holder[key] = orig } catch { /* 只读属性，只能认栽 */ }
-          }
-          try { reportDiag({ event: 'select:disarmed', itemKey, reason, writes: writes.slice(0, 12) }) } catch { /* 送不出去就算了 */ }
-        }
-
-        /**
-         * 时钟从**第一次真实渲染**才开始：软超时 3 秒、硬兜底 5 秒。
-         * 每再画完一页，软超时续到「最后一次渲染 +1.5 秒」（观察尾巴），
-         * 但绝不越过硬截止 —— 埋点既不能早退，也不能无限期留在原型上。
-         */
-        const SOFT_MS = 3000
-        const HARD_MS = 5000
-        const TAIL_MS = 1500
-        const WATCHDOG_MS = 8000
-        let paintCount = 0
-        let clockStarted = false
-        let clockAt = 0
-        let hardDeadline = 0
-        let lastPaintAt = 0
-
-        /**
-         * 兜底检查：延迟一拍再查（全选常常在 pagerendered 之后的同一帧里补上），
-         * 且**只在用户没有交互意图时**才清。清之前先记一条 auto-cleared，
-         * 万一误伤也能从日志里看见它清的是什么。
-         */
-        const autoClear = (by) => {
-          if (done) return
-          try {
-            const bad = abnormalSelection()
-            if (!bad) return
-            if (pointerDown || userSelecting || Date.now() - lastUserInputAt < 1200) {
-              try { reportDiag({ event: 'select:auto-clear-skipped', itemKey, by, why: 'user-input', sel: bad }) } catch { /* 忽略 */ }
-              return
-            }
-            const s = window.getSelection()
-            if (!s || s.rangeCount === 0) return
-            try { reportDiag({ event: 'select:auto-cleared', itemKey, by, sel: bad, endOfContent: endOfContentGeom() }) } catch { /* 忽略 */ }
-            try { s.removeAllRanges() } catch { /* 清不掉就算了，不影响阅读 */ }
-          } catch { /* 兜底失败绝不影响阅读 */ }
-        }
-
-        /** 兜底观察窗口：首屏画完 +300ms / +1500ms 各查一次，不重试、不循环。 */
-        const scheduleAutoClear = () => {
-          try { clearTimeout(tailTimer) } catch { /* 忽略 */ }
-          tailTimer = setTimeout(() => {
-            if (done) return
-            autoClear('pagerendered+300')
-            tailTimer = setTimeout(() => { if (!done) autoClear('pagerendered+1500') }, 1200)
-          }, 300)
-        }
-
-        /** 一次「这页画完了」。pagerendered 与 MutationObserver 两条路都汇到这里。 */
-        const markPaint = () => {
-          if (done) return
-          paintCount += 1
-          lastPaintAt = Date.now()
-          if (!clockStarted) {
-            clockStarted = true
-            clockAt = lastPaintAt
-            hardDeadline = clockAt + HARD_MS
-            try { clearTimeout(watchdogTimer) } catch { /* 忽略 */ }
-            try { mo?.disconnect() } catch { /* 已有真锚点，退路可以撤了 */ }
-          }
-          try { clearTimeout(hardTimer) } catch { /* 忽略 */ }
-          hardTimer = setTimeout(() => disarm('hard-timeout'), Math.max(0, hardDeadline - Date.now()))
-          const tailEnd = Math.min(lastPaintAt + TAIL_MS, hardDeadline)
-          try { clearTimeout(softTimer) } catch { /* 忽略 */ }
-          softTimer = setTimeout(() => disarm('soft-timeout'), Math.max(0, tailEnd - Date.now()))
-          scheduleAutoClear()
-          if (paintCount === 1) {
-            try { reportDiag({ event: 'select:painted', itemKey, n: paintCount, afterArmMs: lastPaintAt - armedAt, atArm: selAtArm, now: snapshot() }) } catch { /* 忽略 */ }
-          }
-        }
-
-        /** eventBus 路径：pdf.js canvas 真画完时派发。 */
-        function onPageRendered() { try { markPaint() } catch { /* 忽略 */ } }
-
-        let mo = null
-
-        /**
-         * 捕获点：写入后立刻看选区。单次 addRange 之类未必一次成型，
-         * 所以不以「调用过」为现场，只以**非折叠且有字**为准。
-         */
-        const onWrite = (api, args) => {
-          if (done) return
-          const now = snapshot()
-          if (writes.length < 12) {
-            writes.push({ api, args: (args || []).slice(0, 3).map((a) => describe(a)) })
-            reportDiag({ event: 'select:write', itemKey, api, n: writes.length, atArm: selAtArm, now, stack: callStack(), endOfContent: endOfContentGeom() })
-          }
-          if (!now.collapsed && now.chars > 0) {
-            reportDiag({ event: 'select:captured', itemKey, api, chars: now.chars, count: now.count, stack: callStack(), endOfContent: endOfContentGeom() })
-            disarm('captured')
-          }
-        }
-
-        /** 用户真正拖选会自动 write，这里额外留一条，用来区分「人手选的」与「程序设的」。 */
-        function onSelectStart(e) {
-          if (done) return
-          userSelecting = true
-          lastUserInputAt = Date.now()
-          try { reportDiag({ event: 'select:start', itemKey, target: describe(e && e.target), now: snapshot(), endOfContent: endOfContentGeom(), stack: callStack() }) } catch { /* 忽略 */ }
-        }
-
-        /** 包一层：先跑原实现，再观察；原函数引用存入 saved 以便 disarm 还原。 */
-        const patch = (holder, key, api) => {
-          try {
-            const orig = holder && holder[key]
-            if (typeof orig !== 'function') return
-            if (saved.some(([h, k]) => h === holder && k === key)) return
-            saved.push([holder, key, orig])
-            holder[key] = function (...args) {
-              const out = orig.apply(this, args)
-              try { onWrite(api, args) } catch { /* 观察失败不影响调用方 */ }
-              return out
-            }
-          } catch { /* 某些环境下原型不可写，跳过该 API */ }
-        }
-
-        try { document.addEventListener('selectstart', onSelectStart, true) } catch { /* 忽略 */ }
-        patch(selProto, 'addRange', 'Selection.addRange')
-        patch(selProto, 'setBaseAndExtent', 'Selection.setBaseAndExtent')
-        patch(selProto, 'selectAllChildren', 'Selection.selectAllChildren')
-        patch(rangeProto, 'selectNodeContents', 'Range.selectNodeContents')
-        patch(document, 'execCommand', 'document.execCommand')
-
-        /** arm 时先记一次基线：判「装载前本来就带选区」还是「装载后被设」。 */
-        reportDiag({ event: 'select:armed', itemKey, atArm: selAtArm, patched: saved.map(([h, k]) => k), endOfContent: endOfContentGeom() })
-
-        /**
-         * 幽灵选区基线（任务二）：装载**之前**那个 rangeCount=1 / 非折叠 / chars=0
-         * 的选区是谁留的。同时记两端节点、偏移、是否落在 .textLayer/.page 上，
-         * 以及此刻 .endOfContent 存不存在 —— 三者合起来才能区分
-         * 「上一篇文章遗留」与「pdf.js 首屏初始化自建」。
-         */
-        try {
-          reportDiag({
-            event: 'select:baseline',
-            itemKey,
-            location: typeof location !== 'undefined' ? String(location.pathname || '') : null,
-            atArm: selAtArm,
-            sel: describeSel(window.getSelection()),
-            anchorIn: (() => { try { const s = window.getSelection(); return s && s.rangeCount ? inTextLayer(s.anchorNode) : null } catch { return null } })(),
-            endOfContentPresent: (() => { try { return !!document.querySelector('.endOfContent') } catch { return null } })(),
-            textLayerSpans: (() => { try { return host ? host.querySelectorAll('.textLayer span').length : -1 } catch { return -1 } })(),
-            domPages: (() => { try { return host ? host.querySelectorAll('.page[data-page-number]').length : -1 } catch { return -1 } })(),
-          })
-        } catch { /* 忽略 */ }
-
-        /* 用户交互监听：只用于「兜底别误伤」，不参与 disarm。 */
-        try { document.addEventListener('pointerdown', onPointerDown, true) } catch { /* 忽略 */ }
-        try { document.addEventListener('pointerup', onPointerUp, true) } catch { /* 忽略 */ }
-        try { document.addEventListener('mousedown', onMouseDown, true) } catch { /* 忽略 */ }
-        try { document.addEventListener('mouseup', onMouseUp, true) } catch { /* 忽略 */ }
-
-        /**
-         * 锚点优先级：
-         *   ① eventBus 可用 → 直接 on('pagerendered')。这是 pdf.js canvas 真画完的
-         *      事件，本文件 perf:summary 与首屏揭遮罩都挂在它上面，已被验证可靠。
-         *   ② eventBus 拿不到（老版本没有 off、或调用方没传）→ MutationObserver
-         *      观察 host 里 `.textLayer` 是否出现，出现即视为这一页画完。
-         *      选它而不是轮询：textLayer 由 pdf.js 在该页渲染流程里**同步创建**，
-         *      观察 childList 是零轮询开销的确定性通知；rAF 只会告诉你「画了一帧」，
-         *      分不清「空白页在等」还是「真画完了」，用来锚定窗口会过早。
-         * 两条路都汇到 markPaint，时钟语义完全一致。
-         */
-        try {
-          if (eventBus && typeof eventBus.on === 'function') {
-            eventBus.on('pagerendered', onPageRendered)
-          } else if (host && typeof MutationObserver !== 'undefined') {
-            mo = new MutationObserver(() => {
-              try { if (host.querySelector('.textLayer')) markPaint() } catch { /* 忽略 */ }
-            })
-            mo.observe(host, { childList: true, subtree: true })
-          }
-        } catch { /* 锚点挂了也不能影响装载，下面的看门狗会兜住 */ }
-
-        /** 绝对看门狗：arm 之后 8 秒连一次渲染都没等到，直接 disarm，绝不泄漏 patch。 */
-        watchdogTimer = setTimeout(() => disarm('watchdog-no-render'), WATCHDOG_MS)
-
-        return () => disarm('manual')
-      } catch {
-        return null
-      }
-    }
-    /* zr:select-instrumentation:end */
-
     /**
      * ============================ 性能探针 ============================
      *
@@ -3932,6 +3536,22 @@ window.__ModuleLoader__.load({
        */
       const [reloadToken, setReloadToken] = useState(0)
 
+      /**
+       * ask 弹窗的自动消失：ask 只是把引文放进会话输入框，本身不是「看结果」的地方，
+       * 提示看完即可，不必一直挂在阅读区。翻译/解释的弹窗不设这个标记（结果要在
+       * 弹窗里读完，不能自动消失）。
+       *
+       * 用 pop 上的 autoHideMs 字段驱动：每个新弹窗都是全新对象，字段不带就沿用
+       * 旧值，因此不会把上一次的自动消失带到下一次；重开时 effect 依赖变化会
+       * 清掉旧定时器重新计时，不会叠加。
+       */
+      const ASK_POP_AUTO_HIDE_MS = 3000
+      useEffect(() => {
+        if (!pop || !pop.autoHideMs) return undefined
+        const timer = setTimeout(() => setPop((prev) => (prev === pop ? null : prev)), pop.autoHideMs)
+        return () => clearTimeout(timer)
+      }, [pop])
+
       /* ---------- 加载文档元信息 ---------- */
       useEffect(() => {
         let alive = true
@@ -4006,6 +3626,29 @@ window.__ModuleLoader__.load({
         setAnnotVersion((v) => v + 1)
         loadAnnotationsFromZotero()
       }, [itemKey, loadAnnotationsFromZotero])
+
+      /**
+       * 批注自动刷新：用户在 Zotero 里加了/改了/删了批注，插件不能一直用旧列表。
+       *
+       * 原来只在 itemKey 变化时拉一次，所以 Zotero 里新加的批注永远不出现，
+       * canWrite 也只算一次（一次瞬时失败会把按钮永久钉在「不能写」）。
+       * 这里在窗口重新获得焦点、或页面重新变为可见时重新拉取 —— 覆盖
+       * 「在 Zotero 里标注 → 切回 DSH」这个最常见的操作路径。
+       *
+       * 不做定时轮询：切回前台时才需要看到最新，轮询只会白耗请求。
+       */
+      useEffect(() => {
+        const refresh = () => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+          loadAnnotationsFromZotero()
+        }
+        window.addEventListener('focus', refresh)
+        document.addEventListener('visibilitychange', refresh)
+        return () => {
+          window.removeEventListener('focus', refresh)
+          document.removeEventListener('visibilitychange', refresh)
+        }
+      }, [loadAnnotationsFromZotero])
 
       /* ---------- 加载 PDF ---------- */
       /**
@@ -4545,12 +4188,6 @@ window.__ModuleLoader__.load({
        */
       const resumeByInitRef = useRef(false)
       /**
-       * 首屏全选埋点的 disarm 句柄。存着是为了在组件卸载时补一次还原 ——
-       * 正常路径由 3/5 秒定时器或「首次捕获」自行结束，这里只是兜底，
-       * 保证 patch 不会因为面板被提前关掉而留在原型上。
-       */
-      const selectionProbeRef = useRef(null)
-      /**
        * 上一次缩放结束的时刻（performance.now()）。
        *
        * 缩放之后 pdf.js 要若干帧才把每页 viewport 重算完，这段时间里
@@ -5044,19 +4681,6 @@ window.__ModuleLoader__.load({
              * 这里管「pagesinit 是否已经消费过它那一次恢复」。
              */
             resumeByInitRef.current = false
-            /**
-             * 首屏全选缺陷的埋点：**只在从未打开过的文章上 arm**。
-             *
-             * 判据用 `savedPos` 是否为空 —— 它来自 localStorage 里这篇的阅读位置，
-             * 只要用户真正打开并翻过页就会有值。比另造一套「已打开」标记更可靠，
-             * 也不用额外落盘。翻页/缩放/刷新走的是同一条装载链，但那时 savedPos
-             * 已有值，天然不会误 arm。
-             *
-             * disarm 只是本轮结束埋点，抛异常也不影响装载（内部已 try 全包）。
-             */
-            if (!savedPos) {
-              selectionProbeRef.current = installSelectionProbe({ itemKey, eventBus, host })
-            }
             viewer.setDocument(pdf.doc)
             linkService.setDocument(pdf.doc, null)
             reportDiag({ event: 'viewer:doc-set', pages: pdf.doc.numPages })
@@ -9234,13 +8858,6 @@ const placeBox = (el, l, t, wd, ht) => {
         return () => {
           disposed = true
           /**
-           * 兜底撤掉全选埋点：arm 之后面板若被立刻关掉，定时器还没到，
-           * patch 就会留在 Selection/Range 原型上。disarm 内部幂等，
-           * 正常已结束的调用这里等于空转一次诊断日志 —— 可以接受。
-           */
-          try { selectionProbeRef.current?.() } catch { /* ignore */ }
-          selectionProbeRef.current = null
-          /**
            * 先撤掉 PDF 内链接的监听与悬停提示。
            *
            * host 会被下一次加载复用（`host.innerHTML = ''` 只清子节点，
@@ -11975,13 +11592,13 @@ const placeBox = (el, l, t, wd, ht) => {
 
         const ok = insertIntoComposer(ctx, sessionId, prompt)
         if (ok) {
-          setPop({ x: popXFromAnchor(sel), y: popYFromAnchor(sel), text: t('askInserted'), loading: false, title: t('askSelection') })
+          setPop({ x: popXFromAnchor(sel), y: popYFromAnchor(sel), text: t('askInserted'), loading: false, title: t('askSelection'), autoHideMs: ASK_POP_AUTO_HIDE_MS })
           return
         }
 
         // 真拿不到会话输入框（例如会话还没就绪）时才退化为剪贴板，并说明原因
         navigator.clipboard?.writeText(prompt).then(() => {
-          setPop({ x: popXFromAnchor(sel), y: popYFromAnchor(sel), text: t('askCopied'), loading: false, title: t('askSelection') })
+          setPop({ x: popXFromAnchor(sel), y: popYFromAnchor(sel), text: t('askCopied'), loading: false, title: t('askSelection'), autoHideMs: ASK_POP_AUTO_HIDE_MS })
         }).catch(() => { /* 剪贴板也不可用就不打扰 */ })
       }, [selbar, info, visiblePage, itemKey, t, ctx, sessionId])
 
