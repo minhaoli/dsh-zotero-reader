@@ -1669,11 +1669,12 @@ window.__ModuleLoader__.load({
       /* 插件页配置表单：常驻文档流，不浮动（渲染在侧栏「插件」详情页里） */
       .zr-cfg{display:flex;flex-direction:column;gap:12px;padding:4px 2px 10px;font-size:12px;color:var(--dsh-text-primary,#e6e6e6)}
       /* 左侧栏整页：配置页从组合包详情页搬来后的外框（页头 + 限宽 + 滚动）。 */
-      .zr-panel-page{height:100%;box-sizing:border-box;overflow:auto;padding:22px 24px 36px}
-      .zr-panel-head{max-width:860px;margin:0 auto 14px}
+      /* 设置整页：头部固定、主体自己滚、底部保存栏常驻（不再用 sticky 浮在内容上）。 */
+      .zr-panel-page{height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;padding:22px 24px 0}
+      .zr-panel-head{max-width:860px;margin:0 auto 14px;width:100%;flex:0 0 auto}
       .zr-panel-title{margin:0;font-size:16px;font-weight:600;line-height:1.4;color:var(--dsh-text-primary,#e6e6e6)}
       .zr-panel-sub{margin-top:4px;font-size:12px;line-height:1.55;color:var(--dsh-text-tertiary,#8a9096)}
-      .zr-panel-body{max-width:860px;margin:0 auto}
+      .zr-panel-body{max-width:860px;margin:0 auto;width:100%;flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:8px}
       /* 档位单元格（input + 兜底说明），占 grid3 的第三列 */
       .zr-cfg-intro{font-size:12px;line-height:1.6;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-cfg-section{display:flex;flex-direction:column;gap:8px;border:1px solid var(--dsh-border,#3a3a3a);border-radius:8px;padding:10px 12px}
@@ -1724,7 +1725,7 @@ window.__ModuleLoader__.load({
       .zr-cfg-col{display:flex;flex-direction:column;gap:3px;min-width:0}
       .zr-cfg-col-title{font-size:11.5px;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-cfg-sub{display:flex;flex-direction:column;gap:6px;min-width:0}
-      .zr-cfg-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;bottom:0;z-index:2;margin-top:2px;padding:10px 2px;background:var(--dsh-bg-primary,#1b1b1b);border-top:1px solid var(--dsh-border,#3a3a3a)}
+      .zr-cfg-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:0 0 auto;width:100%;max-width:860px;margin:0 auto;padding:10px 2px 14px;background:var(--dsh-bg-primary,#1b1b1b);border-top:1px solid var(--dsh-border,#3a3a3a)}
       .zr-cfg-dirty{font-size:12px;line-height:1.6;color:var(--dsh-warning,#f19837)}
       .zr-cfg-primary{background:var(--dsh-accent,#3d6af2);border-color:var(--dsh-accent,#3d6af2);color:var(--dsh-text-on-accent,#fff)}
       .zr-cfg-primary:disabled{opacity:.6}
@@ -3533,8 +3534,10 @@ window.__ModuleLoader__.load({
       if (view === 'summary') return t('configSummary')
 
       if (!draft) {
-        return h('div', { className: 'zr-cfg' },
-          error ? h('div', { className: 'zr-err' }, error) : h('div', { className: 'zr-note' }, t('loading')))
+        return h('div', { className: 'zr-panel-body' },
+          h('div', { className: 'zr-cfg' },
+            error ? h('div', { className: 'zr-err' }, error) : h('div', { className: 'zr-note' }, t('loading')))
+        )
       }
 
       const set = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }))
@@ -3756,7 +3759,9 @@ window.__ModuleLoader__.load({
         ? t('cfgSummaryFollow')
         : Object.keys(featureLabels).map((name) => `${featureLabels[name]}：${featureSummaryOf(name)}`).join(' · ')
 
-      return h('div', { className: 'zr-cfg' },
+      return [
+        h('div', { className: 'zr-panel-body', key: 'body' },
+        h('div', { className: 'zr-cfg' },
         h('div', { className: 'zr-cfg-intro' }, t('configIntro')),
 
         /* ---------- 开始使用：常驻检查卡，不可折叠 ---------- */
@@ -3938,15 +3943,17 @@ window.__ModuleLoader__.load({
           envField('embeddingApiKeyEnv', 'embeddingApiKeyPresent', t('cfgEmbeddingKeyEnv'), 'SILICONFLOW_API_KEY', reservedExtra),
         ),
 
-        h('div', { className: 'zr-cfg-actions' },
+        error ? h('div', { className: 'zr-err' }, error) : null,
+        ),
+        ),
+        h('div', { className: 'zr-cfg-actions', key: 'actions' },
           h('button', { className: 'zr-btn zr-cfg-primary', type: 'button', disabled: saving, onClick: save },
             saving ? t('saving') : t('saveConfig')),
           h('button', { className: 'zr-btn', type: 'button', disabled: saving, onClick: load }, t('discardChanges')),
           dirty ? h('span', { className: 'zr-cfg-dirty', role: 'status' }, t('configDirty')) : null,
           notice ? h('span', { className: 'zr-note' }, notice) : null,
         ),
-        error ? h('div', { className: 'zr-err' }, error) : null,
-      )
+      ]
     }
 
     /**
@@ -13619,7 +13626,7 @@ const placeBox = (el, l, t, wd, ht) => {
           h('h1', { className: 'zr-panel-title' }, t('configTitle')),
           h('div', { className: 'zr-panel-sub' }, t('configSubtitle')),
         ),
-        h('div', { className: 'zr-panel-body' }, h(PluginConfigPage, { t, view })),
+        h(PluginConfigPage, { t, view }),
       )
     }
 
