@@ -2,9 +2,9 @@
 
 [中文](README.md) | **English**
 
-Read your Zotero PDFs in the DSH right sidebar: page-accurate Q&A, a real outline, and annotations that round-trip with Zotero.
+Read the PDFs in your Zotero library right inside DSH — view the original in the right sidebar, get answers with clickable page numbers, translate or explain selected text, and write highlights and annotations back to Zotero. Most people need zero configuration: Zotero desktop installed with the library in the default location and a working model in DSH is all it takes.
 
-![PDF reader: the toolbar shows page 4/15 with zoom and color scheme, and the body is a two-column layout with FIGURE 1 and numbered equations](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader.png)
+![PDF reader: the title bar and two rows of toolbar buttons (back to previous position, page navigation, zoom, reload, note, color palette, MinerU, outline, annotations, find, theme) above the paper's body text](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader.png)
 
 ## Why
 
@@ -23,23 +23,124 @@ This plugin lets the assistant read PDFs straight out of your Zotero library, ke
 |---|---|
 | Library tools | `search_zotero_library` / `read_zotero_paper` / `ask_zotero_paper` for the model |
 | Sidebar reader | pdf.js rendering with zoom, page jump, continuous scroll |
-| Library browsing | All papers grouped two levels deep by your Zotero collections, searchable; plus a "found in this conversation" view |
+| Library browsing | Grouped along your Zotero collection tree; searchable, sortable and refreshable; plus the "Opened PDFs" and "Found here" views |
 | Page-accurate Q&A | Passages come from the text layer, so page numbers are real; page references in answers are clickable |
 | Outline | Headings detected by font size (more reliable than line length or word lists); click to jump |
-| Selection actions | Translate / explain / ask / highlight |
+| Selection actions | Translate / explain / ask / highlight / underline / note |
 | Annotations | Shows existing Zotero annotations; highlights write back to Zotero |
 | Multiple PDFs | One sidebar tab per paper, each keeping its own page and zoom |
 | MinerU (optional) | Re-parse scanned or formula-garbled PDFs; off by default |
 
-## Screens
+## Interface guide
 
-![Library: a search box at the top and "588 papers with PDFs", followed by the Zotero collection tree with paper counts](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/library.png)
+The "Zotero" tab in the right sidebar has three tabs at the top: **Library / Opened PDFs / Found here**. (The Chinese UI labels them 全部文献库 / Zotero PDF / 本次搜索, as in the screenshots.) This guide covers the controls in three parts: the library, the PDF reader toolbar, and Found here.
 
-The library browses every paper along your Zotero collection tree.
+### The library (Library tab)
 
-![The "found in this conversation" view: the three tabs, with the empty state saying this conversation has not searched Zotero yet](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/session-search.png)
+Use it to see which Zotero papers have a readable PDF, find them by collection, search, sort, or reload after changing your library. **Library** is the view you land on when you open the tab.
 
-"Found in this conversation" shows only the papers the assistant found in this conversation.
+![Library: the three tabs 全部文献库, Zotero PDF and 本次搜索 across the top; to the right of the search box are two icons, sort ⇅ and reload ⟳; below, "596 papers with PDF" and the Zotero collections with their paper counts](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/library.png)
+
+**The three tabs**
+
+- **Library** (全部文献库): browses every paper in the library that has a PDF, grouped along your Zotero collection tree. Search, sorting, and reload live here (and the rest of this section is about this tab).
+- **Opened PDFs** (labelled Zotero PDF in Chinese): collects the PDFs opened in this conversation. Click a title chip to switch to that paper, or its ✕ to close it. When nothing has been opened yet it says "No PDF opened yet. Pick one in the Zotero tab and it shows up here."
+- **Found here** (本次搜索): shows only the papers the assistant found in this conversation — see "Found here" below.
+
+**Search box: filter papers by keyword**
+
+- It searches **titles, authors, journals** (the publication venue) and also **collection names**.
+- It filters as you type: the list is refreshed about 260 ms after you stop typing (debounce), with no Enter needed. With several keywords, only papers matching all of them are shown.
+- No match shows "No matching papers"; clearing the box brings back the full list. Only the Library tab has a search box.
+
+**Sort icon `⇅`: change the order of the list**
+
+- It sits just right of the search box and left of the reload button `⟳`. Clicking it opens a drop-down menu that sorts by **Title / Author / Year / Journal**.
+- Nothing is sorted by default: the list keeps Zotero's original order (most recently modified papers first in Zotero).
+- Clicking the currently selected field flips between ascending `↑` and descending `↓` (for example, Year ascending `↑` goes oldest to newest, and clicking it again becomes newest to oldest `↓`); the active row shows the arrow at its end. Clicking another field sorts by that field instead, carrying over the current direction (the first choice starts ascending).
+- Once a field is selected, "Clear sorting" appears at the bottom of the menu; click it to return to the default order.
+- Sorting only changes the display order and never changes anything in Zotero. The choice is saved on this machine and reused next time.
+
+**Reload button `⟳`: re-read the Zotero library**
+
+- After you add a paper in Zotero or edit its title, authors, journal or other metadata, click `⟳` to make the sidebar read the library again; the list and collection groups update (the current search query still applies).
+- This is not the same as the `⟳` in the reader toolbar: this one re-reads the Zotero library, whereas the reader's reload only reloads the current PDF.
+
+**Collections and paper entries**
+
+- The list follows the collection tree you built in Zotero; subcollections are indented by level, and papers in no collection go under "Uncategorized" (未分类).
+- The header "N papers with PDF" (Chinese UI: 共 N 篇有 PDF): the list only includes papers that **have a PDF attachment**, and N is the total number of papers in the library that have one. Papers without a PDF never appear here.
+- Each collection header has `▸` (collapsed) or `▾` (expanded) on its left; click the header to collapse or expand it. The collapsed/expanded state is remembered the next time you open the tab.
+- The number on the right of a collection header is the number of **papers with a PDF** in that collection and its subcollections, counting each paper once.
+- Click any paper entry to open its PDF in the reader. Its second line shows authors, year, and journal. A paper that belongs to several collections appears under each of them.
+
+### PDF reader toolbar
+
+Once you open a paper, the right side shows the PDF reader: a title bar and toolbar above, the PDF body below. The tools run from left to right; at the width of the screenshot they take two rows, and in a narrower pane they wrap further while keeping the same relative order.
+
+![PDF reader: the title bar and two rows of tool buttons above the paper's body page](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader.png)
+
+![Reader toolbar, unannotated: the first row holds back to previous position, previous page, page-number box, total pages, next page, zoom in, zoom out, fit width, reload PDF, note tool, a row of color swatches, MinerU, outline and annotations; the second row holds find in document and theme](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader-toolbar.png)
+
+The annotated copy numbers every button: the first row reads 1–14 from left to right, and the second row is 15–16. (The numbers cover only the toolbar; the back `←` at the far left of the title bar is described after the table.)
+
+![Annotated reader toolbar: buttons in the first row are numbered 1 to 14 and the second row is numbered 15 find in document and 16 theme](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/reader-toolbar-annotated.png)
+
+| No. | Name | What it does |
+|---|---|---|
+| 1 | Back to previous position (`↩`) | Steps back one place along the **jump history**, returning to where you were reading before the last jump. It does not mean previous page: ordinary scrolling is not recorded, while real page jumps (typing a page number, Previous/Next, an outline entry, an annotation entry, a page link in the conversation) are. The button is greyed when there is nothing to go back to; when there is, its hover tooltip tells you how many steps remain ("Back to previous position (N step(s) available)"). |
+| 2 | Previous page (`‹`) | Moves to the page before the current one; unavailable on the first page. |
+| 3 | Page-number box | Shows the current page. Type a page number and press Enter (or click elsewhere) to jump there; press Esc to cancel editing. |
+| 4 | Total pages (`/ N`) | Read-only display of the PDF's page count, e.g. `/ 25` means 25 pages in all. |
+| 5 | Next page (`›`) | Moves to the page after the current one; unavailable on the last page. |
+| 6 | Zoom in (`+`) | Enlarges the page one step. You can also hold Ctrl and use the mouse wheel, or pinch with two fingers on a touchpad. |
+| 7 | Zoom out (`−`) | Shrinks the page one step; Ctrl+wheel and two-finger pinch work too. |
+| 8 | Fit width (`⤢`) | Sets the zoom automatically from the pane width so the page fits the pane without horizontal scrolling. Zooming manually leaves fit-width mode. |
+| 9 | Reload current PDF (`⟳`) | Fetches and renders the current PDF again. It first records the current page and position, so you stay where you were. Use it when the PDF displays incorrectly or you want to rebuild the view; it does not re-read the Zotero library (that is the library's `⟳`). |
+| 10 | Note tool (`🗨`) | Lights up to enter note mode: click anywhere on a PDF page to drop a note at that spot (the same kind of position mark Zotero uses for its 22 pt notes). Placing a note leaves the mode automatically, and clicking the button again cancels it. It only places new notes; to see existing annotations use 14. |
+| 11 | Annotation color (8 swatches) | The always-visible palette. From left to right: yellow (selected by default, shown with a ring), red, green, blue, purple, magenta, orange, gray. Pick a color first, then choose Highlight or Underline from the selection toolbar or drop a note on the page, and the new annotation uses that color. |
+| 12 | MinerU | Has MinerU re-parse the current PDF — useful for scanned pages with no text layer, or when the text layer breaks formulas apart. While idle the button reads "MinerU"; while parsing it shows a spinner and "MinerU 解析中…" (Parsing with MinerU…). When it finishes, look at the source label at the right of the title bar: it becomes "Local MinerU" or "Cloud MinerU", and page numbers are estimates marked `≈`. MinerU must first be enabled in settings (local service or cloud API); it is off by default, and ordinary PDFs read fine with the built-in local text layer. |
+| 13 | Outline (`☰`) | Opens or closes the outline panel. Its entries are the PDF's outline: bookmarks, or sections detected from font size in the text layer. Each entry carries a page number; click it to jump to that section. The panel stays put while the document scrolls, and closes only via its own ×. The button is not shown when the PDF has no outline entries. |
+| 14 | Annotations (`✎ N`) | The annotation entry for the current paper: click to open or close the annotations panel. N next to the icon is the number of annotations this paper has in Zotero (with none it shows only `✎`, no number). The panel lists existing annotations with page, text excerpt and comment; click an entry to jump to its page. This is the only annotations-panel entry on the toolbar. |
+| 15 | Find in document (`🔍`) | Opens or closes the find bar for the current PDF; `Ctrl+F` (`Cmd+F` on Mac) does the same. Type a keyword to search and highlight matches across the pages: `Enter` or `∨` goes to the next match, `Shift+Enter` or `∧` to the previous one, and `F3` / `Shift+F3` also move between matches; `Esc` or `×` closes the bar. The checkboxes are "Highlight all" (on by default), "Match case", and "Whole word". The counter reads "n of m"; no hits explicitly shows "0/0 · No matches", and long documents show scan progress. The button is disabled until the PDF has finished loading. |
+| 16 | Theme | The button shows both the icon and name of the current theme (e.g. `☀ Light`, `☾ Dark`). Each click cycles **Light `☀` → Dark `☾` → Warm `☕` → System `🖥`**; the default is Dark. The choice is saved on this machine and persists next time. |
+
+**Back `←` on the title bar (not in the numbered picture)**
+
+At the far left of the title bar above the toolbar is `←`, which returns to the previous browsing view (tooltip "Browse library"). It is neither previous page nor the jump-history back of item 1. The paper title sits in the middle of the title bar, and towards the right is the current text source: "Local text layer", "Local MinerU", or "Cloud MinerU", with `· ≈` appended when page numbers are estimates.
+
+**The selection toolbar that appears after you select text**
+
+10 is the note tool on the permanent toolbar. Actions on selected text do not take toolbar space: when you drag-select text in the body, a small toolbar floats next to the selection. From left to right:
+
+| Button | What it does |
+|---|---|
+| Translate | Translates the selected passage and shows the result in a floating card; uses the current conversation's model by default. |
+| Explain | Asks the model to explain the selected concept or passage, also in a floating card; follows the current conversation model by default. |
+| Ask | Places the selected passage, together with the paper title and page number, into the current conversation's composer with the cursor at the end, ready for your follow-up question. If the composer is unavailable it copies the prompt to the clipboard and says so. |
+| Highlight | Writes the selection back to Zotero as a highlight, in the color currently selected at 11. |
+| Underline | Writes the selection back to Zotero as an underline, in the color currently selected at 11. |
+| Note | Drops a note at the selection, with the selected text written back to Zotero as the note's comment. |
+
+Translate and Explain are the only two model actions here; they work on the selected passage. Writing annotations back (highlight, underline, note) needs Zotero 10+ with the local API enabled, and the first write must be allowed in Zotero's dialog; when the local write channel is unavailable and a cloud key is configured, writes fall back to the cloud. If writing is not possible, the three annotation buttons in the selection toolbar do not write anything; a pop-up explains why.
+
+### Found here (`本次搜索`)
+
+Found here answers: **which papers did the assistant find for me in this conversation?** It lists only papers that the assistant's Zotero searches actually hit in the current conversation; papers you opened by hand that no search matched are not included. Records are isolated per conversation — another conversation has its own list.
+
+![Found here, empty state: among the three top tabs 本次搜索 is highlighted, and the centre reads "No Zotero papers searched in this conversation yet." in Chinese](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/session-search.png)
+
+- **Empty state**: when no Zotero search has been run in this conversation yet, it shows "No Zotero papers searched in this conversation yet." (Chinese UI: 这次对话还没搜过 Zotero 文献。让 AI 搜一下，命中的文章会出现在这里。) Ask the assistant to search, and the hits will be listed here; click an entry to open it for reading.
+- **Sorting**: the same `⇅` icon sorts by Title / Author / Year / Journal; clicking the active field switches between ascending `↑` and descending `↓`, and "Clear sorting" appears at the bottom once a field is chosen. It shares the same sort setting with the Library tab. Because this tab has no search row, `⇅` sits at the far left of the record toolbar next to "Remove records".
+- **No search box and no separate refresh button**: this tab's toolbar only holds the sort icon `⇅` and "Remove records". The list is read again every time you switch to Found here, and it reloads automatically after you remove records — there is no refresh button to look for.
+
+**Removing records: clears this list only, never the Zotero library**
+
+1. Click "Remove records" (移除记录) in the toolbar to enter selection mode: every entry gets a checkbox on the left, and the toolbar turns into "Select all", the remove button, and "Cancel".
+2. Tick the records you want to remove one by one, or click "Select all". In selection mode clicking a whole row also toggles its checkbox instead of opening the PDF.
+3. Click "Remove from this search (N)" to confirm; N is the number of ticked records. While working the button reads "Removing…", and when it finishes the list reloads automatically. Removing everything returns to the empty state; clicking "Cancel" midway leaves selection mode without deleting anything.
+
+> **Removing only clears the record from this "Found here" list; it does not delete the paper from your Zotero library.** The Zotero item, its PDF attachment, and your highlights and annotations in Zotero all stay untouched and can still be opened from Library or from Zotero itself — only the "this conversation found it" record is removed. If the assistant finds the same paper again later in the conversation, it will reappear here.
 
 ## Install
 
@@ -73,24 +174,30 @@ With a link install you must install dependencies yourself once: `npm i`.
 
 ## Configuration
 
-![Upper half of the settings page: Zotero data directory, plugin data directory, local authorization status, and the three MinerU modes](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/settings-general.png)
+**Most people need zero configuration.** You only need to touch the settings page (open "Zotero 伴读" in the left sidebar) in these cases:
 
-![Lower half of the settings page: Zotero cloud userID, three API credential environment variable names all shown as read, and the model override filled in for translation](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/settings-models.png)
+- Zotero lives in a non-default location and the library is not found → fill in "Zotero data directory"
+- you want translation or explanation pinned to a specific model → set "Model for translation and explanation"
+- you need scanned PDFs or garbled formulas → enable MinerU (local service, or cloud API + token)
+- you want to read/write annotations while Zotero is not running or the local write channel is unavailable → configure the Zotero cloud API key
 
-The configuration appears directly on the DSH sidebar → Plugins → dsh-zotero-reader bundle page (between the description and the rows). Saving writes to the current profile's `cordis.patch.yml`, and the host reloads the plugin so the change takes effect.
+The settings page is the full page opened from "Zotero 伴读" in the left sidebar (not the bundle detail page). Saving writes to the current profile's `cordis.patch.yml`, and the host reloads the plugin so the change takes effect.
 
 API keys are stored as **environment variable names**; the values live in `~/.dsh/.env` (loaded when DSH starts). For example, put `MINERU_API_TOKEN=your-token` in `.env` and point `mineruTokenEnv` at it. Restart DSH after editing `.env`.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `zoteroDataDir` | auto-detected | Zotero data directory (contains `zotero.sqlite`) |
-| `mineruMode` | `none` | `none` / `local` / `cloud` |
-| `mineruLocalUrl` | `http://127.0.0.1:8000` | Local MinerU service URL |
-| `mineruTokenEnv` | `MINERU_API_TOKEN` | **Environment variable name** holding the MinerU token |
-| `mineruAutoOnScanned` | `true` | Switch to MinerU automatically for scanned PDFs |
-| `cloudApiKeyEnv` | `ZOTERO_API_KEY` | Environment variable name holding the Zotero cloud key |
-| `cloudUserID` | empty | Zotero cloud userID |
-| `embeddingApiKeyEnv` | `SILICONFLOW_API_KEY` | Environment variable name holding the embedding key |
+| Key | Default | Required? | Meaning |
+|---|---|---|---|
+| `zoteroDataDir` | auto-detected | usually not; only if auto-detection fails | Zotero data directory (contains `zotero.sqlite`) |
+| `dataDir` | empty (uses `~/.dsh-zotero-reader`) | optional | Cache, search history and annotation-authorization directory |
+| `mineruMode` | `none` | optional | Scanned-PDF / garbled-formula enhancement: `none` / `local` / `cloud`, off by default |
+| `mineruLocalUrl` | `http://127.0.0.1:8000` | only for `local` | Local MinerU service URL |
+| `mineruTokenEnv` | `MINERU_API_TOKEN` | only for `cloud` | **Environment variable name** holding the MinerU token |
+| `mineruAutoOnScanned` | `true` | optional | Switch to MinerU automatically for scanned PDFs |
+| `cloudApiKeyEnv` | `ZOTERO_API_KEY` | optional (not needed when local works) | Environment variable name holding the Zotero cloud key |
+| `cloudUserID` | empty (auto-detected) | optional | Zotero cloud userID; usually leave empty |
+| `embeddingApiKeyEnv` | `SILICONFLOW_API_KEY` | reserved, unused in this version | Environment variable name for the embedding key |
+| `features.translate` / `features.explain` | empty (follow the conversation model) | optional | Fixed `provider` + `model` for selection translation / explanation; takes effect only when both are filled |
+| `translateEfforts` | `['off', 'low', null]` | optional (advanced) | Reasoning effort order tried for translation and explanation |
 
 ### Writing annotations
 
@@ -104,7 +211,8 @@ Reading existing annotations has none of these requirements: it uses a database 
 
 ## Where data lives
 
-- Settings and cache: `~/.dsh-zotero-reader/` (`settings.json`, `cache/`, `translate/`)
+- Settings: written to the current profile's `cordis.patch.yml`; `~/.dsh-zotero-reader/settings.json` is only a legacy read-only fallback (renamed to `.migrated-*` after the first save)
+- Cache and annotation authorization: `~/.dsh-zotero-reader/` (`cache/` etc.)
 - The Zotero database is never modified directly; writes go through the local API so Zotero handles indexing and sync itself
 
 ## Development
@@ -120,7 +228,7 @@ node test/host-e2e.mjs         # host-side end-to-end (needs a local Zotero libr
 
 - Page numbers are exact on the native text-layer path; files re-parsed by MinerU get approximate pages, marked "≈" in the UI
 - Multi-page selections only use the first page (Zotero stores annotations per page)
-- Writing annotations needs Zotero 10+; otherwise the Highlight button is disabled with an explanation
+- Writing annotations needs Zotero 10+; otherwise clicking Highlight, Underline or Note in the selection toolbar shows an explanation instead of writing
 - The outline falls back to section keywords for layouts where headings match body text in size
 
 ## Credits
