@@ -235,8 +235,8 @@ boot(makeLlm({
   // 单功能的推理档位输入框已按评审移除（值不会进入模型请求）；档位尝试只在高级选项以逗号文本编辑。
   check('设置页不再渲染单功能的 reasoningEffort 输入框',
     !src.includes('zr-cfg-effort-options-') && !src.includes("setFeature(name, 'reasoningEffort'"))
-  check('高级选项保留翻译档位回退序列编辑（translateEfforts → textToEfforts）',
-    src.includes('translateEfforts: textToEfforts(effortsText') && src.includes("t('cfgEffortsHint')"))
+  check('高级选项不再提供翻译档位回退序列编辑（设置项已移除）',
+    !src.includes('textToEfforts') && !src.includes("t('cfgEffortsHint')"))
   const fallbackMatch = /const EFFORT_FALLBACKS = (\[[^\]]*\])/.exec(src)
   let fallback = []
   try {

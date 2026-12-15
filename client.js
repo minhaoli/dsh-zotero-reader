@@ -3422,23 +3422,6 @@ window.__ModuleLoader__.load({
      */
     const EFFORT_FALLBACKS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
-    /** 推理档位序列 → 文本；`null` 用本地化的「默认」表示。 */
-    function effortsToText(list, nullToken) {
-      return (Array.isArray(list) ? list : [])
-        .map((item) => (item === null ? nullToken : String(item)))
-        .join(', ')
-    }
-
-    /** 文本 → 推理档位序列；`默认` / `default` / `null` 都还原成 null。 */
-    function textToEfforts(value, nullToken) {
-      const nullTokens = [String(nullToken).toLowerCase(), 'default', 'null', '默认']
-      return String(value ?? '')
-        .split(/[,，]/)
-        .map((item) => item.trim())
-        .filter(Boolean)
-        .map((item) => (nullTokens.includes(item.toLowerCase()) ? null : item))
-    }
-
     /** 本地授权 key 的一句话状态：只描述「有没有、什么时候存的、实例是否匹配」。 */
     function localKeyLine(t, localKey) {
       if (!localKey?.authorized) return t('localKeyNone')
@@ -3461,7 +3444,6 @@ window.__ModuleLoader__.load({
     function PluginConfigPage({ t, view }) {
       const [state, setState] = useState(null)
       const [draft, setDraft] = useState(null)
-      const [effortsText, setEffortsText] = useState('')
       const [catalog, setCatalog] = useState(null)
       const [catalogLoading, setCatalogLoading] = useState(true)
       const [error, setError] = useState(null)
@@ -3477,7 +3459,6 @@ window.__ModuleLoader__.load({
       const adopt = useCallback((data) => {
         setState(data)
         setDraft(data.config)
-        setEffortsText(effortsToText(data.config.translateEfforts, t('effortDefaultToken')))
         /** 重新载入后，界面选择重新由已保存的值推断（见 render 里的 featureModeOf）。 */
         setFeatureModes({})
       }, [t])
@@ -3617,12 +3598,14 @@ window.__ModuleLoader__.load({
       const badge = (kind, labelKey) => h('span', { className: 'zr-cfg-badge', 'data-kind': kind }, t(labelKey))
 
       /**
-       * 可折叠区块（原生 <details>，默认收起）：标题 + 徽标 + 折叠箭头一行，
+       * 可折叠区块（原生 <details>，**默认展开**）：标题 + 徽标 + 折叠箭头一行，
        * 右侧带当前状态摘要；展开/收起由浏览器负责，不需要额外的 state。
+       * 默认 open —— 打开设置页要一眼看到所有选项，而不是一列收起来的标题。
        */
       const fold = (key, title, kind, badgeKey, summary, ...children) => h('details', {
         className: 'zr-cfg-collapse',
         key,
+        open: true,
       },
         h('summary', { className: 'zr-cfg-section-head' },
           h('span', { className: 'zr-cfg-arrow', 'aria-hidden': 'true' }, '▸'),
@@ -3700,7 +3683,6 @@ window.__ModuleLoader__.load({
             cloudUserID: String(draft.cloudUserID ?? '').trim(),
             embeddingApiKeyEnv: String(draft.embeddingApiKeyEnv ?? '').trim(),
             features: draft.features,
-            translateEfforts: textToEfforts(effortsText, t('effortDefaultToken')),
           }
           const data = await fetchJson(`${API}/config`, {
             method: 'POST',
@@ -3709,7 +3691,6 @@ window.__ModuleLoader__.load({
           })
           setDraft(data.config)
           setState((prev) => ({ ...prev, config: data.config }))
-          setEffortsText(effortsToText(data.config.translateEfforts, t('effortDefaultToken')))
           setNotice(t('configSaved'))
         } catch (e) {
           setError(e.message)
@@ -3952,15 +3933,8 @@ window.__ModuleLoader__.load({
 
         /* ---------- 高级选项：默认折叠 ---------- */
         fold('advanced', t('cfgAdvanced'), 'default', 'cfgBadgeDefault', t('cfgAdvancedDesc'),
-          h('div', { className: 'zr-cfg-section-desc' }, t('cfgAdvancedDesc')),
           field(t('cfgDataDir'), text('dataDir'),
             `${t('cfgDataDirHint')}${state?.config?.resolvedDataDir ? ` · ${t('cfgResolvedDataDir')}：${state.config.resolvedDataDir}` : ''}`),
-          field(t('cfgEfforts'), h('input', {
-            className: 'zr-input zr-cfg-input',
-            value: effortsText,
-            placeholder: `off, low, ${t('effortDefaultToken')}`,
-            onChange: (e) => setEffortsText(e.target.value),
-          }), t('cfgEffortsHint').replace('{{default}}', t('effortDefaultToken'))),
           envField('embeddingApiKeyEnv', 'embeddingApiKeyPresent', t('cfgEmbeddingKeyEnv'), 'SILICONFLOW_API_KEY', reservedExtra),
         ),
 
