@@ -114,6 +114,14 @@ window.__ModuleLoader__.load({
       cancel: '取消',
       uncategorized: '未分类',
       libStat: '共 {{total}} 篇有 PDF',
+      libSetupTitle: '还没找到你的 Zotero 文献库',
+      libSetupBadTitle: '设置的 Zotero 数据目录不可用',
+      libSetupLead: '插件在常见的默认位置没有找到 Zotero 的文献库文件（zotero.sqlite）。如果你把 Zotero 装在了其他位置，或移动过文献库文件夹，请手动告诉插件它在哪儿：',
+      libSetupBadLead: '现在设置的 Zotero 数据目录里找不到可用的 zotero.sqlite。请检查路径是否写对、文件夹是否被移动过，然后按下面几步改一下：',
+      libSetupStep1: '打开 DSH 左侧栏的「Zotero 伴读」设置页（菜单名与网页标题都是 Zotero 伴读）。',
+      libSetupStep2: '在「Zotero 本地库」区块里找到「Zotero 数据目录」输入框，填入存放 zotero.sqlite 的那个文件夹的完整路径（就是 Zotero「设置 → 高级 → 文件和文件夹 → 数据存储位置」显示的目录）。',
+      libSetupStep3: '点「保存并生效」，然后回到这里点一下右上角的 ⟳ 刷新文献库（或重新打开这一栏）。',
+      libSetupNoZotero: '如果还没安装 Zotero 桌面版，请先安装并打开一次，让它创建好本地文献库。',
       sortLabel: '排序',
       sortAuthor: '作者',
       sortYear: '年份',
@@ -347,6 +355,14 @@ window.__ModuleLoader__.load({
       cancel: 'Cancel',
       uncategorized: 'Uncategorized',
       libStat: '{{total}} papers with PDF',
+      libSetupTitle: 'Your Zotero library has not been found yet',
+      libSetupBadTitle: 'The Zotero data folder you set is unavailable',
+      libSetupLead: 'The plugin could not find Zotero’s library file (zotero.sqlite) in the usual default locations. If Zotero is installed somewhere else, or you moved the library folder, tell the plugin where it is:',
+      libSetupBadLead: 'No usable zotero.sqlite was found in the Zotero data folder currently set. Check that the path is correct and the folder has not been moved, then update it in a few steps:',
+      libSetupStep1: 'Open the Zotero Paper Reader settings page from the DSH left sidebar.',
+      libSetupStep2: 'In the Zotero library section, enter the full path of the folder that contains zotero.sqlite in the Zotero data folder box (the folder shown by Zotero under Settings → Advanced → Files and Folders → Data Directory Location).',
+      libSetupStep3: 'Click Save and apply, then come back and click ⟳ at the top right to reload the library (or reopen this tab).',
+      libSetupNoZotero: 'If Zotero desktop is not installed yet, install it and open it once so it creates the local library.',
       sortLabel: 'Sort',
       sortAuthor: 'Author',
       sortYear: 'Year',
@@ -1510,6 +1526,14 @@ window.__ModuleLoader__.load({
         box-shadow:0 0 0 1px rgba(255,140,0,.95)}
       .zr-note{padding:10px 12px;color:var(--dsh-text-secondary,#9aa0a6);font-size:12px;line-height:1.7}
       .zr-err{padding:10px 12px;color:#ff8a80;font-size:12px;line-height:1.7}
+      /* 文献库没找到 / 数据目录不可用时的设置引导卡（替代原来的一行红字报错） */
+      .zr-lib-setup{margin:14px 12px;padding:14px 16px;border:1px solid rgba(241,152,55,.45);border-radius:8px;background:rgba(241,152,55,.08);color:var(--dsh-text-primary,#e6e6e6);font-size:12.5px;line-height:1.75}
+      .zr-lib-setup-title{font-size:13.5px;font-weight:600;margin-bottom:6px;color:var(--dsh-warning,#f19837)}
+      .zr-lib-setup-lead{margin-bottom:6px}
+      .zr-lib-setup-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px}
+      .zr-lib-setup-steps li{margin:0}
+      .zr-lib-setup-note{margin-top:6px;color:var(--dsh-text-secondary,#9aa0a6)}
+      .zr-lib-setup-detail{margin-top:8px;font-size:11px;line-height:1.55;color:var(--dsh-text-tertiary,#8a9096);word-break:break-all}
       .zr-list{overflow:auto;flex:1 1 auto;min-height:0;padding:4px 0}
       .zr-lib-head{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-bottom:1px solid var(--dsh-border,#333);flex:0 0 auto}
       .zr-lib-tabs{display:flex;gap:4px}
@@ -3263,6 +3287,26 @@ window.__ModuleLoader__.load({
       const shell = (...content) => h('div', { key: 'zr-lib', className: 'zr-root' }, header, papersPane, ...content)
 
       if (state.error) {
+        /**
+         * 本地库找不到 / 数据目录不可用时，不只甩一行错误：给出「去哪里设置」的引导卡。
+         * 其它错误（鉴权失败、500 等）仍按原来的红字显示。
+         */
+        const rawError = String(state.error)
+        const setupMissing = /未找到 Zotero 数据目录/.test(rawError)
+        const setupBadPath = /Zotero 数据目录无效|复制 Zotero 数据库失败/.test(rawError)
+        if (setupMissing || setupBadPath) {
+          return shell(h('div', { className: 'zr-lib-setup', role: 'alert' },
+            h('div', { className: 'zr-lib-setup-title' }, setupBadPath ? t('libSetupBadTitle') : t('libSetupTitle')),
+            h('div', { className: 'zr-lib-setup-lead' }, setupBadPath ? t('libSetupBadLead') : t('libSetupLead')),
+            h('ol', { className: 'zr-lib-setup-steps' },
+              h('li', null, t('libSetupStep1')),
+              h('li', null, t('libSetupStep2')),
+              h('li', null, t('libSetupStep3')),
+            ),
+            setupMissing ? h('div', { className: 'zr-lib-setup-note' }, t('libSetupNoZotero')) : null,
+            h('div', { className: 'zr-lib-setup-detail' }, rawError),
+          ))
+        }
         return shell(h('div', { className: 'zr-err' }, state.error))
       }
 
