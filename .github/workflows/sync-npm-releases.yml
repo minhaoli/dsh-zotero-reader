@@ -1,0 +1,62 @@
+name: Sync npm releases to GitHub
+
+on:
+  schedule:
+    # npm publish 本身不能触发 GitHub Actions；每小时轮询 registry。GitHub 定时任务可能延迟。
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Only sync this npm version (for example 0.1.4); leave empty to check all stable versions'
+        required: false
+        type: string
+      dry_run:
+        description: 'Preview planned tags and releases without writing to GitHub'
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-npm-releases.yml
+      - scripts/sync-npm-releases.mjs
+
+permissions:
+  contents: write
+
+# 不取消正在进行的同步，避免一个版本只创建了 tag 而漏掉 Release。
+concurrency:
+  group: npm-github-release-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out full git history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Mirror published npm versions to GitHub
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_REGISTRY: 'https://registry.npmjs.org'
+          REQUESTED_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ -n "${REQUESTED_VERSION}" ] && [ "${DRY_RUN}" != "true" ] && [ "${REQUESTED_VERSION#v}" = "${REQUESTED_VERSION}" ]; then
+            # 在 GitHub API 预检失败（401/404/422）时，GITHUB_TOKEN 会命中校验回退逻辑而短暂返回 403；稍后自动重试。
+            echo "One-off npm version inputs require Actions read/write repository permission; retry after a short wait if a 403 is returned."
+          fi
+          args=()
+          if [ -n "${REQUESTED_VERSION}" ]; then
+            args+=(--version "${REQUESTED_VERSION}")
+          fi
+          if [ "${DRY_RUN}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          node scripts/sync-npm-releases.mjs "${args[@]}"

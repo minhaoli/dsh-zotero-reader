@@ -240,6 +240,21 @@ node test/host-e2e.mjs         # host-side end-to-end (needs a local Zotero libr
 
 `test/host-e2e.mjs` exercises the real code path: it runs `apply()` against a minimal proxy context, captures the handler passed to `webServer.register`, and drives it with fake req/res objects.
 
+### Sync GitHub Releases after publishing to npm
+
+The [GitHub Actions workflow](.github/workflows/sync-npm-releases.yml) checks the npm registry hourly and can also be run manually from the Actions page. Set the repository's **Settings → Actions → General → Workflow permissions** to **Read and write permissions**, and allow `contents: write` for the workflow. It uses the short-lived Actions `GITHUB_TOKEN`; no npm token or PAT is required. The workflow does not run `npm publish` and never republishes a withdrawn version.
+
+It mirrors every published stable version, not just the latest one. Tags point to the `gitHead` in that version's npm metadata. Release titles are version numbers, bodies come from that commit's changelog, and descriptions link to the npm version. Reject a version if its `gitHead` is missing or cannot be resolved in the full git history.
+
+Existing tags pointing to the correct commit are reused to add a missing Release; tags pointing elsewhere are never moved. Draft releases are not overwritten. Reruns skip completed entries and resume missing Releases after interruption. Prereleases and withdrawn versions are not synced or reconstructed.
+
+For a one-off run, specify a version (for example `0.1.4`) or enable `dry_run` to preview. The normal publishing workflow is: update the version and changelog, run `npm publish`, then wait for the scheduled check or start a manual sync. Before the first sync, preview locally without writing to GitHub:
+
+```bash
+node scripts/sync-npm-releases.mjs --dry-run
+node test/check-npm-release-sync.mjs  # offline tests; never changes the real repository
+```
+
 ## Known limitations
 
 - Page numbers are exact on the native text-layer path; files re-parsed by MinerU get approximate pages, marked "≈" in the UI
