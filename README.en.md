@@ -158,13 +158,13 @@ Found here answers: **which papers did the assistant find for me in this convers
 
 ## Install
 
-Install with DSH's own plugin command, replacing `desktop` with the profile you actually use:
+The plugin is published on npm as `dsh-zotero-reader`. Install it with DSH's own plugin command, replacing `web` with the profile you actually use (the desktop app usually uses `desktop`):
 
 ```bash
-dsh plugin --profile desktop add github:minhaoli/dsh-zotero-reader
+dsh plugin --profile web add dsh-zotero-reader
 ```
 
-This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
+The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.1.5`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
 
 ```json
 {
@@ -174,7 +174,9 @@ This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `
 
 Restart DSH. A "Zotero reader" card appears on the right sidebar's start page.
 
-To upgrade, run the same `dsh plugin ...` command again.
+To upgrade, run the same `dsh plugin ...` command again. Installing from GitHub (`add github:minhaoli/dsh-zotero-reader`) also works and follows `main`, but the npm command is recommended.
+
+> For a version published less than 24 hours ago, pnpm may still resolve to the previous release; to install the newest version right away, name it explicitly as shown above.
 
 ### Developing from a local directory
 

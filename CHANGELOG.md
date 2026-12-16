@@ -4,6 +4,9 @@
 
 ## 0.1.5
 
+> 本节发布时安装命令还指向 GitHub；现在推荐用 npm：`dsh plugin --profile web add dsh-zotero-reader`（把 `web` 换成你的 profile）。npm 上的包名是 `dsh-zotero-reader`。
+
+
 兼容 DSH 0.3.0：鉴权从插件自己判断改成声明给宿主，版本约束摆回 DSH 实际读取的位置。
 
 ### 修复

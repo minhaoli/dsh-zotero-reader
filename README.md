@@ -158,13 +158,13 @@
 
 ## 安装
 
-用 DSH 自带的插件命令安装，把 `desktop` 换成你实际使用的 profile 名：
+插件已发布到 npm，包名 `dsh-zotero-reader`。用 DSH 自带的插件命令安装，把 `web` 换成你实际使用的 profile 名（桌面版通常是 `desktop`）：
 
 ```bash
-dsh plugin --profile desktop add github:minhaoli/dsh-zotero-reader
+dsh plugin --profile web add dsh-zotero-reader
 ```
 
-这条命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`。它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
+等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.1.5`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
 
 ```json
 {
@@ -174,7 +174,9 @@ dsh plugin --profile desktop add github:minhaoli/dsh-zotero-reader
 
 重启 DSH，右栏「开始」页会出现「Zotero 伴读」卡片。
 
-升级到新版本：重跑同一条 `dsh plugin ...` 命令即可。
+升级到新版本：重跑同一条 `dsh plugin ...` 命令即可。也可以直接在 GitHub 上装（`add github:minhaoli/dsh-zotero-reader`），版本跟随 `main`；推荐优先用 npm 命令。
+
+> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.1.5`。
 
 ### 从本地目录开发
 
