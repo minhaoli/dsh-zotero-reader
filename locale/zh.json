@@ -1,0 +1,51 @@
+{
+  "meta": {
+    "title": "Zotero 伴读",
+    "description": "在 DSH 里直接读你 Zotero 库里的 PDF——右侧栏看原文，问答带可点页码，划词翻译或解释，高亮与批注还能写回 Zotero。",
+    "detail": "docs/DETAIL.zh.md"
+  },
+  "reader": {
+    "title": "Zotero 伴读",
+    "open": "打开",
+    "empty": "在会话里让 AI 搜索 Zotero 文献，搜到的文章会出现在这里，点一篇即可开始阅读。",
+    "loading": "正在加载 PDF…",
+    "loadFailed": "PDF 加载失败",
+    "page": "第 {{page}} 页",
+    "pageOfTotal": "第 {{page}} / {{total}} 页",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "fitWidth": "适应宽度",
+    "reloadPdf": "刷新当前 PDF",
+    "translateSelection": "译",
+    "askSelection": "问",
+    "noteSelection": "笔记",
+    "mineruRunning": "MinerU 解析中…",
+    "mineruReady": "MinerU 已解析",
+    "sourceLocal": "本地文本层",
+    "sourceMineruLocal": "本地 MinerU",
+    "sourceMineruCloud": "云端 MinerU",
+    "needConfig": "此功能需要先在设置里配置",
+    "close": "关闭",
+    "themeLight": "亮",
+    "themeDark": "暗",
+    "themeWarm": "暖",
+    "themeSystem": "跟随系统",
+    "themeSwitchHint": "主题：{{theme}}（点击切换）",
+    "clearHighlight": "取消高亮",
+    "sortLabel": "排序",
+    "sortAuthor": "作者",
+    "sortYear": "年份",
+    "sortTitle": "标题",
+    "sortPublication": "期刊",
+    "sortAsc": "升序",
+    "sortDesc": "降序",
+    "sortHint": "按标题、作者、年份、期刊、添加时间或搜索时间排序",
+    "sortClear": "清除排序",
+    "sortAdded": "添加时间",
+    "sortSearchedAt": "搜索时间"
+  },
+  "config": {
+    "catalogLoading": "正在读取可用模型目录…",
+    "catalogFailures": "以下服务商读取模型目录失败："
+  }
+}
