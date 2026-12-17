@@ -47,7 +47,7 @@ function round6(n) {
   return Math.round(v * 1e6) / 1e6
 }
 
-function sha1Short(text) {
+export function sha1Short(text) {
   return crypto.createHash('sha1').update(String(text ?? '')).digest('hex').slice(0, 16)
 }
 
@@ -691,7 +691,7 @@ export function chunkText(text, size = FT_CHUNK_SIZE, overlap = FT_CHUNK_OVERLAP
   return chunks
 }
 
-function metadataTextOf(item) {
+export function metadataTextOf(item) {
   const lines = []
   lines.push(`Title: ${item.title || '(无标题)'}`)
   if (item.creators?.length) lines.push(`Authors: ${item.creators.join(', ')}`)
@@ -832,7 +832,7 @@ async function defaultLibrary({ settings = {}, cacheDir = '' }) {
   }
 }
 
-async function loadZoteroItems({ settings = {}, cacheDir = '', libraryProvider }) {
+export async function loadZoteroItems({ settings = {}, cacheDir = '', libraryProvider }) {
   if (typeof libraryProvider === 'function') {
     const res = await libraryProvider({ settings, cacheDir })
     const raw = Array.isArray(res) ? res : (Array.isArray(res?.items) ? res.items : [])
@@ -853,7 +853,7 @@ async function loadZoteroItems({ settings = {}, cacheDir = '', libraryProvider }
   return { items, zoteroDataDir: res.zoteroDataDir }
 }
 
-async function fulltextOf(item, zoteroDataDir) {
+export async function fulltextOf(item, zoteroDataDir) {
   if (typeof item.fulltext === 'string') return item.fulltext.trim() ? item.fulltext : null
   let text = null
   if (item.attachmentKey && zoteroDataDir) {
@@ -1193,7 +1193,7 @@ async function writeState(indexDir, state) {
   try { await fsp.rename(tmp, file) } catch (e) { try { await fsp.unlink(tmp) } catch { /* ignore */ } throw e }
 }
 
-function openOwnDb(file) {
+export function openOwnDb(file) {
   const db = new DatabaseSync(file)
   db.exec(`
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);

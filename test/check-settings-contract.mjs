@@ -683,6 +683,78 @@ for (const mode of ['translate', 'explain']) {
   check('GET /translate/progress 已删除 → 404', t2.statusCode === 404, `status=${t2.statusCode}`)
 }
 
+/* ------------------- 13) 设置页手动索引操作：host 路由鉴权边界、确认与后台任务 ------------------- */
+{
+  const route = registered.routes[0]
+  check('索引操作路由挂在宿主 webServer 且沿用 required 鉴权（无匿名例外）',
+    route.auth({ url: new URL('http://localhost/zotero-reader/index') }) === 'required'
+    && route.auth({ url: new URL('http://localhost/zotero-reader/config') }) === 'required')
+
+  const dataDir = newDataDir()
+  fs.mkdirSync(path.join(dataDir, 'semantic-index'), { recursive: true })
+  // A tiny legacy-format database to verify GET /index and POST /index wiring without real Zotero/network.
+  const legacy = path.join(dataDir, 'semantic-index', 'zoteus-search-index.sqlite')
+  {
+    const { DatabaseSync } = await import('node:sqlite')
+    const db = new DatabaseSync(legacy)
+    db.exec(`CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT); CREATE TABLE passages(pid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, item_key TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, source TEXT, vector BLOB);`)
+    db.prepare('INSERT INTO meta VALUES(?,?)').run('embedderId', 'openai:BAAI/bge-m3')
+    db.prepare('INSERT INTO meta VALUES(?,?)').run('codeDim', '4')
+    db.prepare('INSERT INTO passages(id,item_key,title,text,source,vector) VALUES(?,?,?,?,?,?)').run('OLD#0', 'OLD', 'Legacy', 'Title: Legacy\nYear: 2024', null, Buffer.from(Float32Array.from([1, 0, 0, 0]).buffer))
+    db.close()
+  }
+  boot({ semanticIndexDir: path.join(dataDir, 'semantic-index'), semanticIndexFulltext: false }, { dataDir })
+  const read = await call('/zotero-reader/index')
+  check('GET /index 返回只读自建状态、旧索引预览与任务状态',
+    read.statusCode === 200 && read.json?.own?.ownFormat === false && read.json?.legacyMigration?.available === true
+    && read.json?.legacyMigration?.items === 1 && read.json?.legacyMigration?.passages === 1 && read.json?.indexJob?.running === false)
+  const readText = read.text
+  check('GET /index 不回传向量或任何密钥', !readText.includes(SECRET_EMBED_KEY) && !readText.includes('vector') && !readText.includes('embeddingApiKey'))
+
+  // No embedding key: build must be rejected synchronously and never start a task.
+  const noKey = await configOf({ semanticIndexDir: path.join(dataDir, 'semantic-index'), embeddingApiKeyEnv: 'ZR_NOPE_EMBED' }, { dataDir })
+  check('无 embedding key 的 GET /config 仍可读取索引状态', noKey.res.statusCode === 200 && noKey.res.json?.legacyMigration?.available === true)
+  const buildNoKey = await call('/zotero-reader/index', { method: 'POST', body: { action: 'build' } })
+  check('未配置 embedding key 时 POST /index build → 400，且提示变量名、不启动任务',
+    buildNoKey.statusCode === 400 && /ZR_NOPE_EMBED/.test(buildNoKey.json?.error ?? '') && (await call('/zotero-reader/index')).json?.indexJob?.running === false)
+  const bad = await call('/zotero-reader/index', { method: 'POST', body: { action: 'refresh' } })
+  check('POST /index 只接受 build/update/migrate-legacy，不接受 refresh 或任意动作', bad.statusCode === 400)
+
+  // With a key and a stub fetch, the route starts one background job and rejects overlap.
+  const keyed = await configOf({ semanticIndexDir: path.join(dataDir, 'semantic-index'), embeddingApiKeyEnv: TEST_ENV_EMBED }, { dataDir })
+  check('已配置 key 的 GET /config 仍只回 present、不含明文', keyed.res.statusCode === 200 && keyed.res.json?.config?.embeddingApiKeyPresent === true && !keyed.res.text.includes(SECRET_EMBED_KEY))
+  let releaseFetch
+  const gate = new Promise((resolve) => { releaseFetch = resolve })
+  const stubFetch = async (url, init) => {
+    await gate
+    const input = JSON.parse(init.body).input
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ data: input.map((_, i) => ({ index: i, embedding: [1, 0, 0, 0] })) }) }
+  }
+  // Reboot with the stub; no real Zotero items are available, so this verifies the async start + in-flight gate only.
+  boot({ semanticIndexDir: path.join(dataDir, 'semantic-index'), embeddingApiKeyEnv: TEST_ENV_EMBED, zoteroDataDir: path.join(dataDir, 'no-zotero-library'), __fetchImpl: stubFetch }, { dataDir })
+  const start = await call('/zotero-reader/index', { method: 'POST', body: { action: 'update' } })
+  check('POST /index update 返回 202 并立即进入后台任务（不等待 embedding）', start.statusCode === 202 && start.json?.indexJob?.running === true && start.json?.indexJob?.action === 'update')
+  const overlap = await call('/zotero-reader/index', { method: 'POST', body: { action: 'update' } })
+  check('后台任务运行中再次 POST /index → 409，不启动第二个任务', overlap.statusCode === 409 && (await call('/zotero-reader/index')).json?.indexJob?.action === 'update')
+  const during = await call('/zotero-reader/config')
+  check('任务运行时 GET /config 仍返回 200 且带 indexJob 运行状态', during.statusCode === 200 && during.json?.indexJob?.running === true)
+  releaseFetch()
+  // Let the background job settle; failure due to no local Zotero data is expected in this isolated fixture and must be readable.
+  let settled = null
+  for (let i = 0; i < 100; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    settled = (await call('/zotero-reader/index')).json?.indexJob
+    if (settled && !settled.running) break
+  }
+  const configAfterJob = (await call('/zotero-reader/config')).json?.indexJob
+  check('后台任务结束（成功或带可读错误）且 GET /config 与 /index 状态一致',
+    settled?.running === false && ((settled?.error?.length ?? 0) > 0 || settled?.result !== null)
+    && configAfterJob?.running === false && configAfterJob?.finishedAt === settled?.finishedAt,
+    JSON.stringify({ settled: { running: settled?.running, error: settled?.error?.slice(0, 160), finishedAt: settled?.finishedAt, hasResult: settled?.result !== null }, configAfterJob: { running: configAfterJob?.running, finishedAt: configAfterJob?.finishedAt } }))
+  const missingBody = await call('/zotero-reader/index', { method: 'POST' })
+  check('POST /index 空请求体被安全拒绝为 400', missingBody.statusCode === 400)
+}
+
 const failed = results.filter((r) => !r.ok).length
 console.log(`\n${failed === 0 ? '全部通过' : `${failed} 项失败`}（共 ${results.length} 项）`)
 for (const dir of tmpDirs) {

@@ -1,6 +1,6 @@
 # dsh-zotero-reader — Zotero reader for DSH
 
-**中文** | [English](README.en.md)
+**中文** | [English](README.en.md) | [GitHub](https://github.com/minhaoli/dsh-zotero-reader) | [npm](https://www.npmjs.com/package/dsh-zotero-reader)
 
 图文插件介绍（独立成篇，含截图）：[插件介绍与图文使用指南](docs/INTRO.zh.md) · [Illustrated introduction](docs/INTRO.md)
 
@@ -32,6 +32,7 @@ This plugin lets the assistant read PDFs straight out of your Zotero library, ke
 | Annotations | Shows existing Zotero annotations; highlights write back to Zotero |
 | Multiple PDFs | One sidebar tab per paper, each keeping its own page and zoom |
 | MinerU (optional) | Re-parse scanned or formula-garbled PDFs; off by default |
+| Semantic search and index | Optional; migrate legacy Zoteus vectors, confirm the first build in Settings, and inspect background updates and own-index status |
 
 ## Interface guide
 
@@ -164,7 +165,7 @@ The plugin is published on npm as `dsh-zotero-reader`. Install it with DSH's own
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.2.0`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
+The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.2.1`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
 
 ```json
 {
@@ -258,7 +259,7 @@ node test/host-e2e.mjs         # host-side end-to-end (needs a local Zotero libr
 
 `test/host-e2e.mjs` exercises the real code path: it runs `apply()` against a minimal proxy context, captures the handler passed to `webServer.register`, and drives it with fake req/res objects.
 
-### Sync GitHub Releases after publishing to npm
+## Sync GitHub Releases after publishing to npm
 
 The [GitHub Actions workflow](.github/workflows/sync-npm-releases.yml) checks the npm registry hourly and can also be run manually from the Actions page. Set the repository's **Settings → Actions → General → Workflow permissions** to **Read and write permissions**, and allow `contents: write` for the workflow. It uses the short-lived Actions `GITHUB_TOKEN`; no npm token or PAT is required. The workflow does not run `npm publish` and never republishes a withdrawn version.
 
@@ -285,7 +286,7 @@ node test/check-npm-release-sync.mjs  # offline tests; never changes the real re
 The `zotero_*` tools were migrated from [Zoteus](https://github.com/oscardvs/zoteus), the MIT-licensed Zotero MCP server by Oscar Devos (version `1.25.3` referenced), and adapted to DSH's plugin tool interface. They were not all built from scratch by this reader. The migrated reader keeps its original three tools; Zoteus is not required at runtime and reusing its index is optional. This unified tool set is included starting with the 0.2.0 release; releases before 0.2.0 do not contain it.
 **Tools can be disclosed on demand.** Under “Zotero tool permissions” turn on “On-demand Zotero tools” (or set `toolDisclosure: on-demand`). The model initially sees only `zotero_load_tools`, while the system prompt lists every available Zotero tool with a one-line summary. The model calls the loader with the tool names it needs; those tools are registered only in the current conversation's scoped context, so other conversations are unaffected. Loaded tools are not registered twice and are cleaned up when the plugin unloads or the conversation ends. The default `eager` keeps listing all tools directly. If the host lacks the scoped tool API, the plugin logs a warning and safely falls back to `eager` without affecting the reader.
 
-**The settings page shows the real state of the own index.** It comes from the `semanticIndex` field of `GET /config`. The own index always lives at `semanticIndexDir/index.sqlite` and must first be created with `zotero_index` action `build`. Automatic incremental updates only maintain an existing own index and never build the first one. A legacy Zoteus index such as `zoteus-search-index.sqlite` is not the own index even if it sits in the same folder or is reused read-only through `semanticIndexPath`; settings reports “Own index” and “Read-only reused index (legacy config)” separately.
+**The settings page shows the real state of the own index.** It comes from the `semanticIndex` field of `GET /config`. The own index lives at `semanticIndexDir/index.sqlite`; you can confirm its first build in Settings, or ask the assistant to call `zotero_index` action `build`. Automatic incremental updates only maintain an existing own index and never build the first one. A legacy Zoteus index such as `zoteus-search-index.sqlite` is not the own index even if it sits in the same folder or is reused read-only through `semanticIndexPath`; settings reports “Own index” and “Read-only reused index (legacy config)” separately. When no own index is built yet, Settings can offer to migrate a compatible legacy index: matching metadata vectors are imported without calling the embedding service, the old file is never modified, and stale legacy full text is not reused. The next incremental update fills in missing items and changed full text if automatic updates are enabled, or after you confirm an update in Settings; this may consume embedding quota.
 
 **Semantic indexes can update incrementally in the background.** In “Semantic search and index” enable “Automatically update the own index” (or set `semanticAutoUpdate: true`, off by default) and reload the plugin. At startup and then every 5 minutes, it reads a read-only Zotero database snapshot, embeds only new or changed metadata and full-text passages, and removes deleted items. Unchanged content makes no embedding request. Use `zotero_index` `build`/`refresh` explicitly for the initial build, enabling full text, or changing embedder. Read-only reused Zoteus indexes are never updated; a manual `stop` is not automatically undone. `pause`/`resume` also control the background updater. Failed automatic runs retry after 1 minute; `zotero_index action:"status"` and the `autoUpdate` field of the settings endpoint expose its status. An embedding key is required. The plugin does not write Zotero's database or a read-only Zoteus index directly, and never runs concurrent writes to its own index.
 
@@ -301,12 +302,18 @@ Old names were unified: `search_zotero_library` → `zotero_search_items`, `read
 | Semantic (2) | `zotero_semantic_search` / `zotero_index` | Embedding key required; hybrid/auto RRF fusion, semantic, keyword; build/update/refresh/status/pause/resume/stop/libraries; read-only reuse of a Zoteus index; model/dimension mismatch warns or degrades |
 | External services (2) | `zotero_scholar` / `zotero_import` | scholar: OpenAlex/Crossref lookup/references/citations/related/notices (notices separated from “this work is a notice”); import: parse DOI/arXiv or BibTeX/RIS/CSL-JSON text to metadata without saving; by_url/by_pdf/ISBN/PMID unsupported |
 
+### Semantic index migration and manual controls
+
+**Legacy Zoteus migration.** When there is no built own index and the configured index directory contains a compatible legacy Zoteus index (for example `zoteus-search-index.sqlite`), Settings offers “Migrate legacy index into own index” with a confirmation step. Migration verifies each legacy item against the current Zotero title, year, venue and abstract, and copies metadata vectors plus full-text vectors only when the current Zotero full text still contains every old chunk. Deleted items, note/annotation vectors and stale full text are not imported. The old database is opened read-only (`immutable=1`); the new index is built in a temporary file and validated before replacing the own index. Migration does not call an embedding service. It is not a complete rebuild: some current items may remain missing and full text may still be pending. With automatic updates enabled, the next background check embeds those missing passages; otherwise confirm “Incrementally update own index” in Settings. Old full text keeps its original chunks; changed metadata causes that item to be re-embedded with the current chunking.
+
+**Manual build and update.** The settings page asks for confirmation before the first build or an incremental update. The host runs the job in the background and the page reports progress and results; leaving the page does not cancel it. Task progress is in memory, so restarting the host stops an in-progress task; committed batches remain and a later build/update resumes. `POST /zotero-reader/index` accepts `build`, `update` or `migrate-legacy` under the host authentication policy. Migration does not require an embedding key; build and update do.
+
 ### Migration boundaries and limitations
 
 - Group libraries (`groups` and `library_type/library_id`) are intentionally skipped; personal library only.
 - `attach_file` / attachment upload/download, `word_document`, a standalone OCR tool and image annotations are not implemented. Existing MinerU enhancement remains available for scanned PDFs; `zotero_get_fulltext` does not implement an `ocr` parameter.
 - Cloud writes are verified with offline stubs and temporary SQLite only, not against real Zotero; response shapes and version concurrency need a small real-key test. No attachment uploads keeps Zotero cloud file quota untouched; desktop WebDAV PDF sync is unaffected.
-- The semantic index is local SQLite with cosine search. The directory is configurable (default under plugin dataDir). Rate limiting is handled with backoff; build/update support batching via `limit`. An existing Zoteus index is opened read-only without writing its directory. Its remote index is stamped `openai:BAAI/bge-m3`; on the default SiliconFlow endpoint the same remote model is treated as compatible for that Zoteus reuse path only. Other provider or dimension mismatches are reported rather than mixing vectors.
+- The semantic index is local SQLite with cosine search. The directory is configurable (default under plugin dataDir). Rate limiting is handled with backoff; build/update support batching via `limit`. An existing Zoteus index is opened read-only without writing its directory. Its remote index is stamped `openai:BAAI/bge-m3`; on the default SiliconFlow endpoint the same remote model is treated as compatible for that Zoteus reuse path and migration only. Other provider or dimension mismatches are reported rather than mixing vectors. Migration reuses legacy vectors and old full-text chunks; it does not re-embed them or guarantee that all current library content is present until a later update.
 - Simplified citation formatting is not a complete CSL implementation; verify before submission.
 
 ## Credits

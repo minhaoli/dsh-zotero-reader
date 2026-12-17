@@ -1,6 +1,6 @@
 # dsh-zotero-reader — Zotero 伴读
 
-**中文** | [English](README.en.md)
+**中文** | [English](README.en.md) | [GitHub](https://github.com/minhaoli/dsh-zotero-reader) | [npm](https://www.npmjs.com/package/dsh-zotero-reader)
 
 图文插件介绍（独立成篇，含截图）：[插件介绍与图文使用指南](docs/INTRO.zh.md) · [Illustrated introduction](docs/INTRO.md)
 
@@ -23,7 +23,7 @@
 
 | 功能 | 说明 |
 |---|---|
-| 文献检索工具 | `search_zotero_library` / `read_zotero_paper` / `ask_zotero_paper`，供模型调用 |
+| 文献检索工具 | 31 个 `zotero_*` 工具：本地检索、全文与图片、批注、云端元数据写入、导出与引用、语义检索/索引、学术图谱与元数据导入；旧 `search_zotero_library` / `read_zotero_paper` / `ask_zotero_paper` 已迁移，见下文「文献工具」 |
 | 右侧栏阅读器 | pdf.js 渲染，支持缩放、跳页、连续滚动 |
 | 文献库浏览 | 按 Zotero 专题树分组，可搜索、排序、刷新；另有「Zotero PDF」「本次搜索」两个视图 |
 | 带页码问答 | 片段来自文本层，页码即真实页码；回答里的页码可点击跳转 |
@@ -32,6 +32,7 @@
 | 批注互通 | 读取并显示 Zotero 已有批注；划词可写回 Zotero |
 | 多 PDF 并行 | 每篇单独一个右栏 tab，页码/缩放各自独立 |
 | MinerU（可选） | 扫描件或公式乱码时用它重解析，默认关闭 |
+| 语义检索与索引 | 可选；支持迁移旧 Zoteus 向量、设置页确认首次构建、后台增量更新与自建索引状态 |
 
 ## 界面与使用说明
 
@@ -164,7 +165,7 @@
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.0`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
+等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.1`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
 
 ```json
 {
@@ -176,7 +177,7 @@ dsh plugin --profile web add dsh-zotero-reader
 
 升级到新版本：重跑同一条 `dsh plugin ...` 命令即可。也可以直接在 GitHub 上装（`add github:minhaoli/dsh-zotero-reader`），版本跟随 `main`；推荐优先用 npm 命令。
 
-> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.0`。
+> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.1`。
 
 ### 从本地目录开发
 
@@ -196,23 +197,34 @@ dsh plugin --profile web add dsh-zotero-reader
 - 想让翻译或解释固定用别的模型 → 设置「翻译与解释用哪个模型」
 - 需要读扫描件或修复公式乱码 → 开启 MinerU（本地服务或云端 API + token）
 - 想在不打开 Zotero 或本机写不了批注时仍能读写批注 → 配置 Zotero 云端 API key
+- 想按意思检索文献或 PDF 正文 → 配置 embedding API key，建立自建语义索引
 
 设置页在左侧栏「Zotero 伴读」菜单打开的整页里（不是组合包详情页）；保存后写入当前 profile 的 `cordis.patch.yml`，宿主会重载插件使其生效。
 
-API key **只存环境变量名**，值放在 `~/.dsh/.env`（DSH 启动时加载）。例如在 `.env` 里写 `MINERU_API_TOKEN=你的token`，再在设置页把 `mineruTokenEnv` 指向它；修改 `.env` 后需要重启 DSH 才生效。
+设置页左上角的「返回会话」回到当前对话，不切换会话。常用字段和连接状态直接显示，较长的解释收在 `?` 帮助图标里（悬停或键盘聚焦可见），校验错误仍在行内。页面跟随宿主当前的亮/暗主题；PDF 的纸张色调只影响阅读区，不会给工具栏染色。模型下拉列出所选服务商的全部模型，不按输入文字过滤，也可以手动输入。
+
+语义检索的索引区会直接显示自建索引状态。已存在兼容的旧 Zoteus 索引时，可点「迁移旧索引到自建索引」并确认：它把与当前 Zotero 元数据匹配的向量导入新的 `index.sqlite`，旧文件保持只读、不调用 embedding。旧全文仅在当前正文仍包含全部旧分段时按原分段复用；其他正文、新增文献不会在迁移中嵌入。首次构建和增量更新也需要在设置页确认，任务在后台继续，离开页面不取消；若已开启自动更新，下一轮会补齐缺失条目和已过期的全文，可能消耗 embedding 额度。
+
+API key **只存环境变量名**，值放在 `~/.dsh/.env`（DSH 启动时加载）。MinerU、Zotero 云端、语义检索三处凭据都是「变量名｜密码框」：右侧密码框不显示已保存的值，保存时自动写入 `~/.dsh/.env` 并清空密码框；新写入的值重启 DSH 后生效。默认不覆盖已有同名变量，勾选替换并确认后才会覆盖；系统或项目环境已经提供的同名变量不会被 `.env` 遮蔽，请修改原来源或换一个变量名。写入只改目标行、保留注释和其他变量，配置、日志和响应只出现变量名与状态。也可以手动编辑 `.env`，例如写 `MINERU_API_TOKEN=你的token`，再在设置页把 `mineruTokenEnv` 指向它。
 
 | 项 | 默认 | 是否必需 | 说明 |
 |---|---|---|---|
 | `zoteroDataDir` | 自动探测 | 通常不用；自动探测失败时必填 | Zotero 数据目录（含 `zotero.sqlite`） |
-| `dataDir` | 空（用 `~/.dsh-zotero-reader`） | 可选 | 插件缓存、搜索记录、批注授权存放目录 |
+| `dataDir` | 空（用 `~/.dsh-zotero-reader`） | 可选 | 插件数据根目录：PDF 解析缓存、搜索记录、批注授权与默认语义索引；一般不用改，修改不会自动迁移旧数据 |
 | `mineruMode` | `none` | 可选 | 扫描件/公式乱码增强：`none` / `local` / `cloud`，默认关闭 |
 | `mineruLocalUrl` | `http://127.0.0.1:8000` | 仅 `local` 时需要 | 本地 MinerU 服务地址 |
 | `mineruTokenEnv` | `MINERU_API_TOKEN` | 仅 `cloud` 时需要 | MinerU token 的**环境变量名** |
 | `mineruAutoOnScanned` | `true` | 可选 | 遇到扫描件自动改用 MinerU |
 | `cloudApiKeyEnv` | `ZOTERO_API_KEY` | 可选（本地正常时不需要） | Zotero 云端 key 的环境变量名 |
 | `cloudUserID` | 空（自动识别） | 可选 | Zotero 云端 userID，一般留空 |
-| `embeddingApiKeyEnv` | `SILICONFLOW_API_KEY` | 预留，当前版本未使用 | 向量检索 key 的环境变量名 |
-| `features.translate` / `features.explain` | 空（跟随会话模型） | 可选 | 划词翻译 / 解释固定使用的 `provider` + `model`；两项都填才生效 |
+| `embeddingApiKeyEnv` | `SILICONFLOW_API_KEY` | 仅语义检索需要 | 向量检索 key 的环境变量名；可在设置页直接粘贴值保存到 `~/.dsh/.env`，默认不覆盖已有同名变量 |
+| `embeddingModel` / `embeddingBaseUrl` / `embeddingBatchSize` | `BAAI/bge-m3` / `https://api.siliconflow.cn/v1` / `32` | 可选 | OpenAI 兼容 embedding 模型、接口地址、每批文本数 |
+| `semanticIndexDir` / `semanticIndexFulltext` | 空（插件数据目录下 `semantic-index`） / `false` | 可选 | 自建索引目录；是否同时嵌入 PDF 正文。更改模型、维度或索引位置后需重建 |
+| `semanticIndexPath` | 空 | 高级兼容 | 指向旧 Zoteus 索引文件做只读复用；设置页不再提供入口，留空以使用自建索引与迁移 |
+| `semanticAutoUpdate` | `false` | 可选 | 每 5 分钟对已建成的自建索引做增量更新；不会自动首次构建、重建或修改旧 Zoteus 索引，可能消耗额度 |
+| `features.translate` / `features.explain` | 空（跟随会话模型） | 可选 | 划词翻译 / 解释固定使用的 `provider` + `model`，可选 `reasoningEffort`；模型两项都填才生效。指定模型时，思考程度按该模型公布的档位选择；留空使用模型默认，不公布档位的模型会标注通用兜底。 |
+| `toolsAllowPermanentDelete` | `false` | 可选（危险） | 只控制是否允许插件调用 `zotero_delete_items`；只有实际调用且 `confirm:true` 才检查，当前版本仍拒绝永久清除并建议用回收站。不会清空缓存或设置；在 Zotero 客户端手动清空回收站仍可能永久删除 |
+| `toolDisclosure` | `eager` | 可选 | `eager` 直接列出全部工具；`on-demand` 先只提供 `zotero_load_tools`，模型按需把工具加载到当前会话，不影响其他会话；重载插件后生效 |
 
 
 ### 关于批注写入
@@ -240,7 +252,41 @@ node test/host-e2e.mjs         # 主机侧端到端（需要本机有 Zotero 库
 
 `test/host-e2e.mjs` 走真实代码路径：用最小 proxy ctx 跑 `apply()`，抓到 `webServer.register` 的 handler 再用假 req/res 调用。
 
-### npm 发布后自动同步 GitHub Release
+## 文献工具
+
+### 从 Zoteus 迁移
+
+`zotero_*` 工具迁移自 [Zoteus](https://github.com/oscardvs/zoteus)（作者 Oscar Devos，MIT 许可，参考版本 `1.25.3`），并适配到 DSH 的插件工具接口；并非全部由本阅读器从零实现。阅读器原有的三个工具保留，运行时不需要安装 Zoteus；复用或迁移它的索引是可选的。这套统一工具从 0.2.0 起包含，更早版本没有。
+
+旧工具名已统一为：`search_zotero_library` → `zotero_search_items`，`read_zotero_paper` → `zotero_get_fulltext`，`ask_zotero_paper` → `zotero_ask_paper`。在对话里直接让助手使用新工具名即可。
+
+**工具可按需披露。** 在设置页「Zotero 工具权限」勾选「按需披露 Zotero 工具」（或设 `toolDisclosure: on-demand`）。模型最初只看到 `zotero_load_tools`，系统提示目录列出全部可用 Zotero 工具及一句话说明；模型需要时调用加载器，把工具加载到当前会话的 scoped 上下文，其他会话不受影响。已加载工具不会重复注册，插件卸载或会话结束时清理。默认 `eager` 直接列出全部工具；宿主不支持 scoped 工具接口时会记录警告并安全退回 `eager`，不影响阅读器。
+
+### 工具一览（31 个）
+
+| 分组 | 工具 | 用途 |
+|---|---|---|
+| 本地只读与库信息（8） | `zotero_whoami` / `zotero_search_items` / `zotero_get_item` / `zotero_list_collections` / `zotero_list_tags` / `zotero_saved_searches` / `zotero_schema` / `zotero_sync` | 读取个人库 SQLite 快照：关键词、类型、精确标签、专题（含子专题）、since、排序、分页；`saved_searches` 的创建/删除走云端并需写权限；`sync` 只映射本地版本；`zotero_schema` 查询 Zotero 条目字段模型 |
+| 全文与阅读（4） | `zotero_fulltext` / `zotero_get_fulltext` / `zotero_pdf_images` / `zotero_ask_paper` | Zotero 已抽取文本缓存（get/since 分页）；PDF 文本按 query、page_range、outline 查询；整页渲染 PNG 或列出内嵌图；带页码依据的问答 |
+| 批注（1） | `zotero_annotate` | 添加或删除高亮、下划线、便签；优先 Zotero 10+ 本地 API，仅本地通道不存在时才走云端回退；支持文本转位置或手填 rects；不支持图片批注 |
+| 云端元数据写入（9） | `zotero_create_items` / `zotero_update_item` / `zotero_trash_items` / `zotero_delete_items` / `zotero_merge_items` / `zotero_manage_collections` / `zotero_manage_tags` / `zotero_tag_audit` / `zotero_attachment` | 写入需有写权限的 `ZOTERO_API_KEY`（`tag_audit`、`attachment` 和 list 动作只读）；仅个人库元数据，不上传/下载附件，不占 Zotero 文件存储额度；`delete` 默认关闭并保守拒绝；`merge` 有子项时只预览并拒绝，需在 Zotero 桌面端处理；`attachment` 只列本地元数据 |
+| 导出与引用（5） | `zotero_export` / `zotero_styles` / `zotero_format_bibliography` / `zotero_bibliography` / `zotero_evidence_table` | BibTeX/biblatex/RIS/CSL-JSON/CSV 导出（简化格式，不是完整 CSL 引擎）；引用样式别名；参考文献表；带空引文警告和 CSV 公式注入防护的 Markdown/CSV 证据表 |
+| 语义（2） | `zotero_semantic_search` / `zotero_index` | 需要 embedding key；hybrid/auto 用 RRF 融合，另有 semantic、keyword；支持 build/update/refresh/status/pause/resume/stop/libraries；可只读复用 Zoteus 索引；模型或维度不匹配会提示或降级 |
+| 外部服务（2） | `zotero_scholar` / `zotero_import` | `scholar`：OpenAlex/Crossref 元数据、参考文献、被引、相关文献、撤稿/更新通知（与“本作品是通知”分开）；`import`：从 DOI/arXiv 或 BibTeX/RIS/CSL-JSON 文本解析元数据，不保存；不支持 by_url/by_pdf/ISBN/PMID |
+
+### 语义检索与索引
+
+设置页的索引区直接显示**本插件自建索引**的真实状态：尚未建立、已建成（含条目/段落数与路径）、空索引、嵌入器或维度不匹配、文件损坏；自建索引固定为 `semanticIndexDir/index.sqlite`。旧 Zoteus 索引即使放在同一目录，或通过高级配置 `semanticIndexPath` 只读复用，也单独列出，不会冒充自建索引已建成。`GET /config` 返回只读 `semanticIndex` 快照。
+
+**迁移旧索引。** 尚无已建成的自建索引、且配置目录里存在兼容的旧 Zoteus 库（如 `zoteus-search-index.sqlite`）时，设置页提供「迁移旧索引到自建索引」，需要确认。迁移核对每篇旧文献的题名、年份、期刊和摘要与当前 Zotero 元数据是否匹配，只导入元数据向量，以及当前 Zotero 正文仍包含全部旧分段的旧全文向量；已删除文献、笔记/批注向量、过期全文不导入。旧文件只读打开，不修改；新索引先写临时文件，校验后才替换。迁移不调用 embedding 服务。
+
+迁移不等于完整重建：当前 Zotero 中可能还有未迁移条目，或正文无法复用；已开启自动更新时，下一轮会补齐这些内容，可能消耗额度；关闭自动更新时，可在设置页确认「增量更新自建索引」。旧全文保留原分段，元数据或正文变化时对应条目会按当前分段重新嵌入，未变化时不重复调用 embedding。
+
+**首次构建、增量更新与后台状态。** 首次构建和增量更新都需要在设置页确认，并显示调用 embedding、可能耗时和消耗额度的说明；构建在后台继续，离开页面不会取消。重启宿主会中断正在运行的任务，但已提交的批次会保留，再次构建或更新可从断点续建。`POST /zotero-reader/index` 接受 `build`、`update`、`migrate-legacy`，沿用宿主鉴权；迁移不需要 embedding key，构建与更新需要。
+
+**自动增量更新。** 在「语义检索与索引」勾选「自动增量更新自建索引」（或设 `semanticAutoUpdate: true`，默认关闭）并重载插件。启动时及之后每 5 分钟读取只读 Zotero 数据库快照，只嵌入新增或变化的内容并清理已删除条目；未变内容不调用 embedding。首次构建、重建、更改嵌入器或开启全文不会自动执行，需在设置页或对话里手动确认。只读复用的 Zoteus 索引永不自动更新；手动 `stop` 不会被自动撤销，`pause`/`resume` 也会暂停或恢复后台更新。自动运行失败后 1 分钟重试；`zotero_index action:"status"` 与设置接口的 `autoUpdate` 字段可查看状态。需要 embedding key；插件不直接写 Zotero 数据库或只读 Zoteus 索引，对自建索引的写入串行执行。
+
+## npm 发布后自动同步 GitHub Release
 
 [GitHub Actions 工作流](.github/workflows/sync-npm-releases.yml) 每小时检查一次 npm registry，也可在 Actions 页手动运行。仓库的 **Settings → Actions → General → Workflow permissions** 需选择 **Read and write permissions**，并确认工作流允许 `contents: write`；使用 Actions 自带的临时 `GITHUB_TOKEN`，无需配置 npm token 或 PAT。工作流不执行 `npm publish`，也不重新发布撤回的版本。
 
@@ -254,6 +300,12 @@ node test/host-e2e.mjs         # 主机侧端到端（需要本机有 Zotero 库
 node scripts/sync-npm-releases.mjs --dry-run
 node test/check-npm-release-sync.mjs  # 离线测试，不操作真实仓库
 ```
+
+### 语义索引的迁移与手动操作
+
+设置页的「迁移旧索引到自建索引」只在尚无已建成的自建索引、且配置目录中存在兼容的旧 Zoteus 库（`zoteus-search-index.sqlite` 等）时出现。迁移会核对每篇旧文献的题名、年份、期刊与当前 Zotero 元数据；只复制元数据向量，以及当前正文仍包含全部旧分段的全文向量，不复制已删文献、笔记/批注向量或过期全文。旧文件以 `immutable=1` 只读打开，不会修改；新索引先写临时文件，校验通过后替换。
+
+迁移不是全量重建：它保留旧分段 ID 和文本，因此可能留下部分未导入文献或待补齐正文。迁移后若已开启自动更新，下一轮会为这些内容调用 embedding 服务（可能消耗额度）；关闭自动更新时，可在设置页点「增量更新自建索引」并确认后补齐。旧全文按原分段保留，不强制重嵌；元数据变化时该条目会按当前分段方式重新嵌入。首次构建与增量更新都会在设置页显示确认说明；后台进度来自内存任务状态，重启宿主会中断进行中的任务，已提交的批次会保留，可再次构建或更新续建。
 
 ## 已知限制
 

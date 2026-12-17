@@ -54,7 +54,9 @@ import { createCloudWriteTools } from './host/tools-cloud-write.js'
 import { createFormatTools } from './host/tools-format.js'
 import { createSemanticTools } from './host/tools-semantic.js'
 import { createAutoUpdater } from './host/semantic-auto.js'
-import { inspectOwnIndex, validateZoteusMeta, resolveIndexDir, openReadonlyZoteusIndex } from './host/semantic.js'
+import { inspectOwnIndex, validateZoteusMeta, resolveIndexDir, openReadonlyZoteusIndex, manageIndex } from './host/semantic.js'
+import { createIndexJob } from './host/semantic-jobs.js'
+import { inspectLegacyMigration, importLegacyIndex } from './host/semantic-legacy.js'
 import { createExternalTools } from './host/tools-external.js'
 import { createOnDemandRuntime } from './host/tools-disclosure.js'
 import { inspectEnvFile, normalizeEnvWrites, prepareEnvWrites, commitEnvWrite, resolveEnvFilePath, EnvStoreError } from './host/env-store.js'
@@ -566,6 +568,7 @@ function applyInner(ctx, config = {}) {
   const formatTools = createFormatTools({ settings, cacheDir })
   /** 语义检索 / 索引与外部学术服务（语义索引写入插件 dataDir，不写真实 Zotero 库）。 */
   let autoUpdater = null
+  const indexJob = createIndexJob()
   const semanticTools = createSemanticTools({ settings, cacheDir, dataDir, fetchImpl: config.__fetchImpl, autoStatus: () => autoUpdater?.status() })
   const externalTools = createExternalTools({ settings, cacheDir, fetchImpl: config.__fetchImpl })
   const ask = askTool({ findItem, documentOf })
@@ -627,6 +630,7 @@ function applyInner(ctx, config = {}) {
     fetchImpl: config.__fetchImpl,
     disclosureRuntime,
     autoUpdater,
+    indexJob,
     /**
      * 把 searched 落盘的能力也交给 deps。
      *
@@ -1551,6 +1555,9 @@ async function handleRequest(rctx, req, res, deps) {
       }
       const publicConfig = publicSettingsView(deps.settings, deps.dataDir)
       const semanticIndex = inspectSemanticIndex(deps.settings, deps.dataDir)
+      const ownSnapshot = { exists: semanticIndex.ownExists, ownFormat: semanticIndex.ownFormat, indexedPassages: semanticIndex.indexedPassages, corrupt: semanticIndex.corrupt }
+      const indexJob = deps.indexJob.status()
+      if (indexJob.running) indexJob.autoUpdate = autoUpdate.state
       const envFile = inspectEnvFile(resolveEnvFilePath(process.env), {
         mineru: publicConfig.mineruTokenEnv,
         cloud: publicConfig.cloudApiKeyEnv,
@@ -1560,7 +1567,9 @@ async function handleRequest(rctx, req, res, deps) {
         config: publicConfig,
         envFile,
         semanticIndex,
+        legacyMigration: inspectLegacyMigration({ settings: deps.settings, dataDir: deps.dataDir, own: ownSnapshot }),
         autoUpdate,
+        indexJob,
         localKey: await localKeyStatus(deps.dataDir),
         managedBy: 'cordis-patch',
       })
@@ -1576,6 +1585,7 @@ async function handleRequest(rctx, req, res, deps) {
         const next = result.next
         const publicConfig = publicSettingsView(next, deps.dataDir)
         const semanticIndex = inspectSemanticIndex(next, deps.dataDir)
+        const ownSnapshot = { exists: semanticIndex.ownExists, ownFormat: semanticIndex.ownFormat, indexedPassages: semanticIndex.indexedPassages, corrupt: semanticIndex.corrupt }
         const envFile = inspectEnvFile(resolveEnvFilePath(process.env), {
           mineru: publicConfig.mineruTokenEnv,
           cloud: publicConfig.cloudApiKeyEnv,
@@ -1586,6 +1596,7 @@ async function handleRequest(rctx, req, res, deps) {
           config: publicConfig,
           envFile,
           semanticIndex,
+          legacyMigration: inspectLegacyMigration({ settings: next, dataDir: deps.dataDir, own: ownSnapshot }),
           ...(result.envResult ? { env: { saved: result.envResult.saved, changed: result.envResult.changed, unchanged: result.envResult.unchanged, restartRequired: result.envResult.saved.length > 0 } } : {}),
           note: '已写入 profile 配置；宿主重载插件后，新增设置才会生效。新写入的环境变量需重启 DSH 才会加载。',
         })
@@ -1596,6 +1607,38 @@ async function handleRequest(rctx, req, res, deps) {
           : (/没有提供 configEditor/.test(message) ? 501 : (/overridden/i.test(message) ? 409 : 400))
         return sendJson(res, status, { error: message, ...(error instanceof EnvStoreError ? { code: error.code, details: error.details } : {}) })
       }
+    }
+
+    if (sub === '/index' && method === 'GET') {
+      const indexDir = resolveIndexDir(deps.settings, deps.dataDir)
+      const own = inspectOwnIndex(indexDir)
+      return sendJson(res, 200, {
+        indexDir,
+        own: { exists: own.exists, ownFormat: Boolean(own.ownFormat), corrupt: Boolean(own.corrupt), items: own.items, passages: own.passages, indexedPassages: own.indexedPassages, fulltextPassages: own.fulltextPassages, lastBuiltAt: own.lastBuiltAt || '' },
+        legacyMigration: inspectLegacyMigration({ settings: deps.settings, dataDir: deps.dataDir, indexDir, own }),
+        indexJob: deps.indexJob.status(),
+        autoUpdate: deps.autoUpdater?.status() ?? { enabled: deps.settings.semanticAutoUpdate, state: deps.settings.semanticAutoUpdate ? 'unavailable' : 'disabled', running: false },
+      })
+    }
+    if (sub === '/index' && method === 'POST') {
+      const body = await readJsonBody(req)
+      const action = body?.action
+      if (action === 'build' || action === 'update') {
+        if (!String(deps.settings.embeddingApiKey ?? '').trim()) {
+          return sendJson(res, 400, { error: `还没有配置 embedding API key：请在设置里把环境变量 ${deps.settings.embeddingApiKeyEnv || 'SILICONFLOW_API_KEY'} 配上，保存并重启 DSH 后重试。` })
+        }
+        if (!deps.indexJob.start(action, () => manageIndex({ settings: deps.settings, cacheDir: deps.cacheDir, dataDir: deps.dataDir, args: { action }, fetchImpl: deps.fetchImpl }))) {
+          return sendJson(res, 409, { error: '已有一个语义索引任务在运行，请稍候。' })
+        }
+        return sendJson(res, 202, { ok: true, action, indexJob: deps.indexJob.status() })
+      }
+      if (action === 'migrate-legacy') {
+        if (!deps.indexJob.start(action, () => importLegacyIndex({ settings: deps.settings, cacheDir: deps.cacheDir, dataDir: deps.dataDir }))) {
+          return sendJson(res, 409, { error: '已有一个语义索引任务在运行，请稍候。' })
+        }
+        return sendJson(res, 202, { ok: true, action, indexJob: deps.indexJob.status() })
+      }
+      return sendJson(res, 400, { error: '仅支持手动启动 build、update 或迁移旧索引。' })
     }
 
     /**

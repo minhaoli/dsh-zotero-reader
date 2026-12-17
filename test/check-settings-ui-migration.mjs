@@ -256,6 +256,9 @@ let postedBodies = []
 let postedResponses = []
 let mockLocalKey = { authorized: false, matches: null }
 let mockSemanticIndex = { indexDir: 'C:/Users/test/.dsh-zotero-reader/semantic-index', ownExists: false, ownFormat: false, indexedPassages: 0, passages: 0, items: 0, embedderId: '', dim: 0, fulltext: false, lastBuiltAt: '', compatible: null, reuse: null }
+let mockLegacyMigration = null
+let mockIndexJob = { running: false, action: '', startedAt: 0, finishedAt: 0, error: '', result: null }
+let postedIndexActions = []
 let mockEnvFile = { path: 'C:/Users/test/.dsh/.env', exists: true, readable: true, keys: {} }
 const mockEnvKeys = {
   mineru: 'MINERU_API_TOKEN',
@@ -291,7 +294,13 @@ globalThis.fetch = async (url, init = {}) => {
   const u = String(url)
   const reply = (data) => ({ ok: true, status: 200, text: async () => JSON.stringify(data) })
   if (u.endsWith('/config') && method === 'GET') {
-    return reply({ config: structuredClone(serverConfig), envFile: envMetaOf(serverConfig), semanticIndex: structuredClone(mockSemanticIndex), localKey: structuredClone(mockLocalKey), managedBy: 'cordis-patch' })
+    return reply({ config: structuredClone(serverConfig), envFile: envMetaOf(serverConfig), semanticIndex: structuredClone(mockSemanticIndex), legacyMigration: structuredClone(mockLegacyMigration), indexJob: structuredClone(mockIndexJob), localKey: structuredClone(mockLocalKey), managedBy: 'cordis-patch' })
+  }
+  if (u.endsWith('/index') && method === 'POST') {
+    const body = JSON.parse(init.body)
+    postedIndexActions.push(body.action)
+    mockIndexJob = { running: true, action: body.action, startedAt: 1, finishedAt: 0, error: '', result: null }
+    return reply({ ok: true, action: body.action, indexJob: structuredClone(mockIndexJob) })
   }
   if (u.endsWith('/config') && method === 'POST') {
     const body = JSON.parse(init.body)
@@ -848,6 +857,59 @@ check('授权继续使用已保存的 key，仅真正 401 失效才清理并重�
   await settle()
   check('自建索引文件损坏时显示需要重建', Boolean(findAll(rendered, (n) => hasClass(n, 'zr-cfg-index-status') && n.props['data-state'] === 'corrupt')[0])
     && allText().includes('cfgSemanticIndexCorruptHint'))
+}
+/* ---------------------- 场景 8：设置页手动确认首次构建 / 迁移旧索引 ---------------------- */
+{
+  mockLegacyMigration = { available: true, path: 'D:/Zotero/sematic-database/zoteus-search-index.sqlite', items: 545, passages: 4572, fulltextPassages: 3079, embedderId: 'openai:BAAI/bge-m3', dim: 1024 }
+  mockIndexJob = { running: false, action: '', startedAt: 0, finishedAt: 0, error: '', result: null }
+  fire(buttonByKey('discardChanges'), 'onClick', {})
+  await settle()
+  check('旧索引可迁移时显示条目/段落数、迁移按钮与说明，不自动执行',
+    allText().includes('cfgSemanticMigrateSummary') && allText().includes('cfgSemanticMigrateButton')
+    && allText().includes('cfgSemanticMigrateNote') && postedIndexActions.length === 0)
+  postedIndexActions = []
+  fire(buttonByKey('cfgSemanticMigrateButton'), 'onClick', {})
+  await settle()
+  check('点击迁移只展开确认，不立即发请求', allText().includes('cfgSemanticMigrateConfirm') && postedIndexActions.length === 0)
+  fire(buttonByKey('cfgSemanticConfirmStart'), 'onClick', {})
+  await settle()
+  check('确认迁移后向 host 发出 migrate-legacy，并显示进行中状态', postedIndexActions.join() === 'migrate-legacy'
+    && allText().includes('cfgSemanticJobMigrating')
+    && buttonByKey('cfgSemanticUpdateButton') === null)
+  const migrateButtonWhileRunning = buttonByKey('cfgSemanticMigrateButton')
+  check('任务进行中迁移按钮禁用', Boolean(migrateButtonWhileRunning?.props?.disabled))
+  mockIndexJob = { running: false, action: 'migrate-legacy', startedAt: 1, finishedAt: 2, error: '', result: { importedItems: 468, importedPassages: 2487, remainingItems: 128 } }
+  mockSemanticIndex = { ...mockSemanticIndex, corrupt: false, indexDir: 'D:/Zotero/sematic-database', ownExists: true, ownFormat: true, indexedPassages: 2487, passages: 2487, items: 468, embedderId: 'siliconflow:BAAI/bge-m3', dim: 1024, compatible: true, lastBuiltAt: '2026-12-17T13:00:00Z', reuse: null }
+  mockLegacyMigration = null
+  fire(buttonByKey('discardChanges'), 'onClick', {})
+  await settle()
+  check('迁移完成且还有未导入条目时显示部分完成提示与已建成状态', allText().includes('cfgSemanticMigratePartial') && allText().includes('cfgSemanticIndexStateBuilt'))
+  postedIndexActions = []
+  fire(buttonByKey('cfgSemanticUpdateButton'), 'onClick', {})
+  await settle()
+  check('已建成索引的增量更新也需确认，避免误触消耗额度', postedIndexActions.length === 0 && allText().includes('cfgSemanticUpdateNote') && Boolean(buttonByKey('cfgSemanticConfirmStart')))
+  fire(buttonByKey('cfgSemanticConfirmStart'), 'onClick', {})
+  await settle()
+  check('确认后才发起增量更新并显示进行中状态', postedIndexActions.join() === 'update' && allText().includes('cfgSemanticJobRunning'))
+  mockIndexJob = { running: false, action: 'build', startedAt: 1, finishedAt: 2, error: '测试中的额度错误', result: null }
+  mockSemanticIndex = { ...mockSemanticIndex, ownExists: false, ownFormat: false, indexedPassages: 0, passages: 0, items: 0, compatible: null }
+  fire(buttonByKey('discardChanges'), 'onClick', {})
+  await settle()
+  check('首次构建前需要确认，取消不会提交；后台错误可见且可重新确认',
+    allText().includes('cfgSemanticJobFailed') && clientSrc.includes('cfgSemanticJobFailed: \'索引任务失败：{{error}}\'')
+    && Boolean(buttonByKey('cfgSemanticBuildButton')))
+  postedIndexActions = []
+  fire(buttonByKey('cfgSemanticBuildButton'), 'onClick', {})
+  await settle()
+  check('点击构建只显示确认，不立即发请求', allText().includes('cfgSemanticBuildConfirm') && allText().includes('cfgSemanticBuildNote') && postedIndexActions.length === 0)
+  fire(buttonByKey('cfgSemanticCancel'), 'onClick', {})
+  await settle()
+  check('取消后不提交并保留首次构建按钮', postedIndexActions.length === 0 && Boolean(buttonByKey('cfgSemanticBuildButton')) && !allText().includes('cfgSemanticBuildConfirm'))
+  fire(buttonByKey('cfgSemanticBuildButton'), 'onClick', {})
+  await settle()
+  fire(buttonByKey('cfgSemanticConfirmStart'), 'onClick', {})
+  await settle()
+  check('确认后才向 host 发起 build', postedIndexActions.join() === 'build' && allText().includes('cfgSemanticJobRunning'))
 }
 const failed = results.filter((r) => !r.ok).length
 console.log(`\n${failed === 0 ? '全部通过' : failed + ' 项失败'}（共 ${results.length} 项）`)

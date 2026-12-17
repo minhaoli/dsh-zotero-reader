@@ -378,6 +378,29 @@ window.__ModuleLoader__.load({
       cfgSemanticIndexStateCorrupt: '索引文件无法读取，需要重建',
       cfgSemanticIndexWhere: '位置：{{path}}',
       cfgSemanticIndexOwnMissingHint: '自建索引尚未建立：自动更新只维护已建成的索引，不会自动首次构建。请在对话里让助手调用 zotero_index（action 为 build）完成首次构建。',
+      cfgSemanticMigrateSummary: '发现可迁移的旧 Zoteus 索引：{{items}} 篇文献、{{passages}} 段向量（其中 {{fulltext}} 段正文）。',
+      cfgSemanticMigrateButton: '迁移旧索引到自建索引',
+      cfgSemanticMigrateConfirm: '确认迁移旧 Zoteus 索引？',
+      cfgSemanticMigrateNote: '迁移会复用旧库中与当前 Zotero 元数据匹配的向量，不调用 embedding 服务；旧文件保持不变。旧全文按原分段复用，不当作新分段重建。若已开启自动更新，迁移完成后的下一轮检查会为未迁移的条目及正文未能复用的条目补齐向量，可能消耗 embedding 额度。',
+      cfgSemanticMigrateDone: '已迁移 {{items}} 篇文献、{{passages}} 段向量。',
+      cfgSemanticMigratePartial: '已迁移 {{items}} 篇；当前 Zotero 还有 {{remaining}} 篇未导入，后续更新会补齐。',
+      cfgSemanticBuildButton: '构建自建索引',
+      cfgSemanticBuildConfirm: '确认开始首次构建？',
+      cfgSemanticBuildNote: '首次构建会调用 embedding 服务，可能需要一些时间并消耗额度；PDF 正文选项按已保存的设置执行。构建在后台继续，可离开本页，稍后回来查看状态。',
+      cfgSemanticUpdateButton: '增量更新自建索引',
+      cfgSemanticUpdateNote: '只嵌入新增或变化的内容，并清理已删除条目；可能需要一些时间并消耗额度。更新在后台继续。',
+      cfgSemanticCancel: '取消',
+      cfgSemanticConfirmStart: '确认开始',
+      cfgSemanticJobStarting: '正在启动…',
+      cfgSemanticJobRunning: '正在{{action}}…',
+      cfgSemanticJobMigrating: '正在迁移旧索引…',
+      cfgSemanticJobBuild: '构建',
+      cfgSemanticJobUpdate: '增量更新',
+      cfgSemanticJobMigrate: '迁移',
+      cfgSemanticJobFailed: '索引任务失败：{{error}}',
+      cfgSemanticJobDone: '索引任务完成。',
+      cfgSemanticJobDismiss: '知道了',
+      cfgSemanticJobStaleConfig: '当前任务使用的是启动时已保存的设置；修改设置后请等任务完成并重新载入页面。',
       cfgSemanticIndexEmptyHint: '索引文件已存在，但还没有写入向量。请让助手调用 zotero_index（action 为 build）继续构建。',
       cfgSemanticIndexIncompatibleHint: '当前索引由 {{embedder}} 建立，与当前配置的模型或维度不一致。请让助手调用 zotero_index（action 为 refresh）重建。',
       cfgSemanticIndexCorruptHint: '自建索引文件无法读取。请让助手调用 zotero_index（action 为 refresh）重建。',
@@ -692,6 +715,29 @@ window.__ModuleLoader__.load({
       cfgSemanticIndexStateCorrupt: 'Index file cannot be read; rebuild required',
       cfgSemanticIndexWhere: 'Location: {{path}}',
       cfgSemanticIndexOwnMissingHint: 'The own index has not been built yet: automatic updates only maintain an existing index and never build the first one. Ask the assistant in chat to call zotero_index with action "build".',
+      cfgSemanticMigrateSummary: 'Compatible legacy Zoteus index found: {{items}} items, {{passages}} vector passages ({{fulltext}} full-text).',
+      cfgSemanticMigrateButton: 'Migrate legacy index into own index',
+      cfgSemanticMigrateConfirm: 'Migrate the legacy Zoteus index?',
+      cfgSemanticMigrateNote: 'Migration reuses vectors whose metadata matches the current Zotero library without calling the embedding service; the old file stays unchanged. Legacy full-text passages are reused with their original chunking, not rebuilt. If automatic updates are enabled, the next check after migration fills in current Zotero items missing from the legacy index and full text that could not be reused, which may use embedding quota.',
+      cfgSemanticMigrateDone: 'Migrated {{items}} items and {{passages}} passages.',
+      cfgSemanticMigratePartial: 'Migrated {{items}} items; {{remaining}} current Zotero items are still missing and will be added by later updates.',
+      cfgSemanticBuildButton: 'Build own index',
+      cfgSemanticBuildConfirm: 'Start the first build?',
+      cfgSemanticBuildNote: 'The first build calls the embedding service, may take a while and use quota; PDF full text follows the saved setting. The build continues in the background if you leave this page.',
+      cfgSemanticUpdateButton: 'Incrementally update own index',
+      cfgSemanticUpdateNote: 'Only new or changed content is embedded and deleted items are removed; this may take a while and use quota. The update continues in the background.',
+      cfgSemanticCancel: 'Cancel',
+      cfgSemanticConfirmStart: 'Confirm and start',
+      cfgSemanticJobStarting: 'Starting…',
+      cfgSemanticJobRunning: '{{action}} in progress…',
+      cfgSemanticJobMigrating: 'Migrating legacy index…',
+      cfgSemanticJobBuild: 'Build',
+      cfgSemanticJobUpdate: 'Incremental update',
+      cfgSemanticJobMigrate: 'Migration',
+      cfgSemanticJobFailed: 'Index task failed: {{error}}',
+      cfgSemanticJobDone: 'Index task completed.',
+      cfgSemanticJobDismiss: 'Dismiss',
+      cfgSemanticJobStaleConfig: 'The current task uses the saved settings from when it started; after changing settings, wait for the task to finish and reload the page.',
       cfgSemanticIndexEmptyHint: 'The index file exists but no vectors have been written. Ask the assistant to call zotero_index with action "build" to continue.',
       cfgSemanticIndexIncompatibleHint: 'This index was built by {{embedder}}, which does not match the current model or dimension. Ask the assistant to call zotero_index with action "refresh" to rebuild.',
       cfgSemanticIndexCorruptHint: 'The own index file cannot be read. Ask the assistant to call zotero_index with action "refresh" to rebuild.',
@@ -3780,6 +3826,11 @@ window.__ModuleLoader__.load({
       /** 待写入 .env 的密钥草稿，按用途索引；只存在于当前页面内存，不来自也不进入 /config 草稿。 */
       const [keyDrafts, setKeyDrafts] = useState({ mineru: '', cloud: '', embedding: '' })
       const [keyOverwrite, setKeyOverwrite] = useState({ mineru: false, cloud: false, embedding: false })
+      /** 手动索引任务的确认与进度；实际构建在 host 后台继续。 */
+      const [indexConfirm, setIndexConfirm] = useState(null)
+      const [indexStarting, setIndexStarting] = useState(false)
+      const [indexActionError, setIndexActionError] = useState(null)
+      const [indexRefreshTick, setIndexRefreshTick] = useState(0)
 
       const adopt = useCallback((data) => {
         setState(data)
@@ -3835,6 +3886,47 @@ window.__ModuleLoader__.load({
           .catch(() => { if (alive) setHealth({ ok: false }) })
         return () => { alive = false }
       }, [])
+
+      const indexRunning = Boolean(state?.indexJob?.running)
+      useEffect(() => {
+        if (!indexRunning) return undefined
+        const timer = setTimeout(() => { setIndexRefreshTick((n) => n + 1) }, 2000)
+        return () => clearTimeout(timer)
+      }, [indexRunning, indexRefreshTick])
+      useEffect(() => {
+        if (!indexRunning) return undefined
+        let alive = true
+        const poll = async () => {
+          try {
+            const snap = await fetchJson(`${API}/config`)
+            if (!alive) return
+            setState((prev) => prev ? {
+              ...prev,
+              semanticIndex: snap.semanticIndex,
+              legacyMigration: snap.legacyMigration,
+              indexJob: snap.indexJob,
+              autoUpdate: snap.autoUpdate,
+            } : prev)
+          } catch { /* 下一次轮询重试；不打断表单编辑 */ }
+        }
+        poll()
+        return () => { alive = false }
+      }, [indexRunning, indexRefreshTick])
+
+      const startIndexAction = async (action) => {
+        setIndexStarting(true)
+        setIndexActionError(null)
+        try {
+          const data = await fetchJson(`${API}/index`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) })
+          setState((prev) => prev ? { ...prev, indexJob: data.indexJob } : prev)
+          setIndexConfirm(null)
+          setIndexRefreshTick((n) => n + 1)
+        } catch (e) {
+          setIndexActionError(e.message)
+        } finally {
+          setIndexStarting(false)
+        }
+      }
 
 
       /**
@@ -4174,7 +4266,13 @@ window.__ModuleLoader__.load({
             body: JSON.stringify(payload),
           })
           setDraft(normalizeConfigDraft(data.config))
-          setState((prev) => ({ ...prev, config: data.config, ...(data.envFile ? { envFile: data.envFile } : {}) }))
+          setState((prev) => ({
+            ...prev,
+            config: data.config,
+            ...(data.envFile ? { envFile: data.envFile } : {}),
+            ...(data.semanticIndex ? { semanticIndex: data.semanticIndex } : {}),
+            ...('legacyMigration' in data ? { legacyMigration: data.legacyMigration } : {}),
+          }))
           setKeyDrafts({ mineru: '', cloud: '', embedding: '' })
           setKeyOverwrite({ mineru: false, cloud: false, embedding: false })
           setNotice(envKeyWrites.length > 0 ? t('configSavedEnv') : t('configSaved'))
@@ -4232,6 +4330,14 @@ window.__ModuleLoader__.load({
       const semanticSummary = draft.embeddingApiKeyPresent ? t('cfgSummarySemanticOn') : t('cfgSummarySemanticOff')
       /** 语义索引只读状态：区分自建索引与旧配置只读复用的索引，避免把旧 Zoteus 文件当成已建成。 */
       const semanticIndexInfo = state?.semanticIndex ?? null
+      const legacyMigration = state?.legacyMigration ?? null
+      const indexJob = state?.indexJob ?? null
+      const legacyItems = Number(legacyMigration?.items ?? 0)
+      const legacyPassages = Number(legacyMigration?.passages ?? 0)
+      const legacyFulltext = Number(legacyMigration?.fulltextPassages ?? 0)
+      const indexConfirmIsBuild = indexConfirm === 'build'
+      const indexConfirmIsUpdate = indexConfirm === 'update'
+      const indexConfirmIsMigrate = indexConfirm === 'migrate-legacy'
       const semanticIndexState = (() => {
         if (!semanticIndexInfo) return null
         if (semanticIndexInfo.corrupt) return { kind: 'corrupt', title: t('cfgSemanticIndexStateCorrupt'), hint: t('cfgSemanticIndexCorruptHint'), tone: 'zr-cfg-warn' }
@@ -4485,6 +4591,25 @@ window.__ModuleLoader__.load({
                 semanticIndexState.hint ? h('div', { className: 'zr-cfg-hint zr-cfg-warn' }, semanticIndexState.hint) : null,
               )
               : null,
+            legacyMigration?.available && !semanticIndexInfo?.reuse
+              ? h('div', { className: 'zr-cfg-sub' },
+                h('div', { className: 'zr-cfg-hint' }, t('cfgSemanticMigrateSummary').replace('{{items}}', String(legacyItems)).replace('{{passages}}', String(legacyPassages)).replace('{{fulltext}}', String(legacyFulltext))),
+                h('div', { className: 'zr-cfg-hint' }, t('cfgSemanticMigrateNote')),
+                h('div', { className: 'zr-cfg-check-line' },
+                  h('button', {
+                    className: 'zr-btn', type: 'button', disabled: Boolean(indexRunning) || indexStarting || Boolean(indexConfirm),
+                    onClick: () => { setIndexActionError(null); setIndexConfirm('migrate-legacy') },
+                  }, t('cfgSemanticMigrateButton')),
+                  indexConfirmIsMigrate
+                    ? h('button', { className: 'zr-btn zr-cfg-primary', type: 'button', disabled: indexStarting || Boolean(indexRunning) || Boolean(dirty), onClick: () => startIndexAction('migrate-legacy') }, t('cfgSemanticConfirmStart'))
+                    : null,
+                  indexConfirmIsMigrate ? h('button', { className: 'zr-btn', type: 'button', disabled: indexStarting || Boolean(indexRunning), onClick: () => setIndexConfirm(null) }, t('cfgSemanticCancel')) : null,
+                ),
+              )
+              : null,
+            indexConfirmIsMigrate
+              ? h('div', { className: 'zr-cfg-hint', role: 'alert' }, t('cfgSemanticMigrateConfirm'))
+              : null,
             semanticIndexInfo?.reuse
               ? h('div', { className: 'zr-cfg-index-status', 'data-state': 'reuse' },
                 h('div', { className: 'zr-cfg-status-line' },
@@ -4515,6 +4640,31 @@ window.__ModuleLoader__.load({
             customIndex
               ? field(t('cfgSemanticIndexDir'), text('semanticIndexDir', t('cfgSemanticIndexDirPlaceholder')), t('cfgSemanticIndexDirHint'))
               : null,
+            h('div', { className: 'zr-cfg-check-line' },
+              indexConfirmIsBuild
+                ? h('button', { className: 'zr-btn zr-cfg-primary', type: 'button', disabled: indexStarting || Boolean(indexRunning) || Boolean(dirty), onClick: () => startIndexAction('build') }, t('cfgSemanticConfirmStart'))
+                : (indexConfirmIsUpdate
+                  ? h('button', { className: 'zr-btn zr-cfg-primary', type: 'button', disabled: indexStarting || Boolean(indexRunning) || Boolean(dirty), onClick: () => startIndexAction('update') }, t('cfgSemanticConfirmStart'))
+                  : h('button', {
+                      className: 'zr-btn zr-cfg-primary', type: 'button',
+                      disabled: indexStarting || Boolean(indexRunning) || !semanticIndexInfo || Boolean(dirty),
+                      title: dirty ? t('configDirty') : undefined,
+                      onClick: () => {
+                        if (semanticIndexState?.kind === 'built') {
+                          setIndexActionError(null)
+                          setIndexConfirm('update')
+                        } else if (!dirty) {
+                          setIndexActionError(null)
+                          setIndexConfirm('build')
+                        }
+                      },
+                    }, semanticIndexState?.kind === 'built' ? t('cfgSemanticUpdateButton') : t('cfgSemanticBuildButton'))),
+              indexConfirmIsBuild || indexConfirmIsUpdate ? h('button', { className: 'zr-btn', type: 'button', disabled: indexStarting || Boolean(indexRunning), onClick: () => setIndexConfirm(null) }, t('cfgSemanticCancel')) : null,
+            ),
+            indexConfirmIsBuild ? h('div', { className: 'zr-cfg-hint', role: 'alert' }, t('cfgSemanticBuildConfirm')) : null,
+            indexConfirmIsUpdate ? h('div', { className: 'zr-cfg-hint', role: 'alert' }, t('cfgSemanticUpdateNote')) : null,
+            indexConfirmIsBuild ? h('div', { className: 'zr-cfg-hint' }, t('cfgSemanticBuildNote')) : null,
+            indexActionError ? h('div', { className: 'zr-err', role: 'alert' }, indexActionError) : null,
           ),
           h('div', { className: 'zr-cfg-sub' },
             h('div', { className: 'zr-cfg-check-line' },
@@ -4542,6 +4692,23 @@ window.__ModuleLoader__.load({
               tip(t('cfgSemanticAutoUpdateHint')),
             ),
             state?.autoUpdate?.enabled ? h('div', { className: 'zr-cfg-hint', role: 'status' }, t('cfgSemanticAuto' + ({ checking: 'Checking', stopping: 'Stopping', paused: 'Paused', stopped: 'Stopped', deferred: 'Deferred', uninitialized: 'Uninitialized', incompatible: 'Incompatible', unavailable: 'Unavailable', empty: 'Empty', error: 'Error' }[state.autoUpdate.state] ?? 'Waiting'))) : null,
+            indexJob?.running
+              ? h('div', { className: 'zr-cfg-hint', role: 'status' }, indexJob.action === 'migrate-legacy'
+                ? t('cfgSemanticJobMigrating')
+                : t('cfgSemanticJobRunning').replace('{{action}}', t(indexJob.action === 'build' ? 'cfgSemanticJobBuild' : 'cfgSemanticJobUpdate')))
+              : null,
+            indexJob?.error
+              ? h('div', { className: 'zr-err', role: 'alert' }, t('cfgSemanticJobFailed').replace('{{error}}', indexJob.error))
+              : null,
+            indexJob && !indexJob.running && !indexJob.error && indexJob.result
+              ? h('div', { className: 'zr-note', role: 'status' },
+                indexJob.action === 'migrate-legacy'
+                  ? (Number(indexJob.result.remainingItems ?? 0) > 0
+                    ? t('cfgSemanticMigratePartial').replace('{{items}}', String(indexJob.result.importedItems ?? 0)).replace('{{remaining}}', String(indexJob.result.remainingItems))
+                    : t('cfgSemanticMigrateDone').replace('{{items}}', String(indexJob.result.importedItems ?? 0)).replace('{{passages}}', String(indexJob.result.importedPassages ?? 0)))
+                  : t('cfgSemanticJobDone'))
+              : null,
+            indexJob?.running && dirty ? h('div', { className: 'zr-cfg-hint' }, t('cfgSemanticJobStaleConfig')) : null,
           ),
         ),
 

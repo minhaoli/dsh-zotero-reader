@@ -898,3 +898,14 @@ DSH 启动时把 `.env` 加载进 `process.env`，插件（跑在 host 进程里
 - ~~提供可视化的 API key 录入通道~~（已完成）：MinerU、Zotero 云端、SiliconFlow/embedding 三处均为「变量名｜密码框」，保存写 `~/.dsh/.env`；默认不覆盖已有变量，确认才替换；保留其它行、拒绝保留名/外部遮蔽/换行注入；配置失败回滚 `.env`；状态不回值、密码框保存后清空、提示重启 DSH。实现见 `host/env-store.js` 与 `test/check-env-store.mjs`。
 
 以上延后项不扩大正在进行的设置页外观/模型选择/主题修改范围。
+
+## 2026-12-17 追加：旧索引迁移与设置页手动确认
+
+- 用户反馈设置页显示「未建成 · 仅手动构建」且找不到首次构建入口。新增设置页手动确认入口与后台任务状态；自建索引仍不会自动首次构建。
+- 旧 Zoteus 索引可以迁移为自建索引：核对当前 Zotero 元数据，复用匹配的元数据向量和当前正文仍包含的旧全文分段；不迁移已删文献、笔记/批注或过期全文。迁移不调用 embedding，旧文件只读。
+- 临时副本验证（2026-12-17）：导入 541 篇、4085 段向量（其中旧全文 2785 段），当前 Zotero 还有 133 个条目待增量补齐；真实旧文件未改动。
+- 相关改动：host/semantic-legacy.js、host/semantic-jobs.js、index.js、client.js、host/semantic.js、README、测试 test/check-semantic-migration.mjs 等。
+
+## 2026-12-17 追加：0.2.1 修正中文 README
+
+- 用户发现 npm 上 0.2.0 的 README 缺少迁移和设置页更新说明；核对确认 npm 注册表与 0.2.0 tarball 内的 README 一致，但只补了安装命令与发布同步说明，英文版当时已更新。已同步中文 README，作为 0.2.1 修正发布，不修改已发布的 0.2.0。
