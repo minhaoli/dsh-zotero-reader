@@ -219,10 +219,9 @@ async function loadPersistedApiKey(serverId) {
   try {
     const raw = await fsp.readFile(apiKeyStorePath, 'utf8')
     const saved = JSON.parse(raw)
-    // serverId 必须一致：Zotero 换了实例，旧 key 必然无效
-    if (saved?.serverId === serverId && typeof saved?.key === 'string' && saved.key) {
-      return saved.key
-    }
+    // Zotero 重启后 Server-ID 可能变化，但用户已授权的本地 key 仍可能有效。
+    // 不因 ID 不同就再弹授权框：先复用已保存的 key，真失效时由写入响应 401 触发清理再重新授权。
+    if (typeof saved?.key === 'string' && saved.key) return saved.key
   } catch { /* 文件不存在或损坏，按没有处理 */ }
   return null
 }
@@ -284,10 +283,11 @@ async function ensureApiKey(serverId) {
   }
 }
 
-/** key 失效时清掉缓存，下次调用会重新申请。 */
+/** key 被 Zotero 明确拒绝（401）时清掉缓存与已保存授权，下次调用重新申请。 */
 function invalidateApiKey() {
   cachedApiKey = null
   cachedServerId = null
+  try { if (apiKeyStorePath) fs.unlinkSync(apiKeyStorePath) } catch { /* 已不存在或暂时删不掉时下次会再次校验 */ }
 }
 
 /**

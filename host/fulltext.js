@@ -401,15 +401,25 @@ export function locateInFtCache(text, query, contextChars = 90) {
   return { page: null, snippet: '', paged }
 }
 
-/** 读附件目录下的 .zotero-ft-cache；没有就返回 null。 */
+/** 读附件目录下的 .zotero-ft-cache；没有就返回 null。先读标准缓存，再兼容同目录带后缀缓存。 */
 export async function readFtCache(dataDir, attachmentKey) {
   if (!attachmentKey) return null
-  const file = path.join(dataDir, 'storage', String(attachmentKey), '.zotero-ft-cache')
+  const dir = path.join(dataDir, 'storage', String(attachmentKey))
+  const candidates = [path.join(dir, '.zotero-ft-cache')]
   try {
-    return await fsp.readFile(file, 'utf8')
-  } catch {
-    return null
+    for (const name of (await fsp.readdir(dir)).sort()) {
+      if (name === '.zotero-ft-cache' || !name.includes('.zotero-ft-cache')) continue
+      const full = path.join(dir, name)
+      if ((await fsp.stat(full)).isFile()) candidates.push(full)
+    }
+  } catch { /* 目录不可读时只尝试标准缓存 */ }
+  for (const file of candidates) {
+    try {
+      const text = await fsp.readFile(file, 'utf8')
+      if (text) return text
+    } catch { /* 尝试下一个缓存文件 */ }
   }
+  return null
 }
 
 /**

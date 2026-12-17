@@ -94,6 +94,7 @@ window.__ModuleLoader__.load({
 
     const zh = {
       title: 'Zotero',
+      themeHost: '跟随应用主题',
       themeLight: '亮',
       themeDark: '暗',
       themeWarm: '暖',
@@ -232,15 +233,18 @@ window.__ModuleLoader__.load({
       /* ---------------- 插件页配置（配置入口统一到侧栏「插件」） ---------------- */
       nav: 'Zotero 伴读',
       configTitle: 'Zotero 伴读设置',
-      configSubtitle: '默认就能读本地 PDF、按页问答、划词翻译。只有扫描件、云端批注，或想固定用别的模型时，才需要改下面的可选项。',
-      configSummary: 'Zotero 伴读：MinerU、Zotero 路径、云端 key 与模型覆盖',
-      configIntro: '这里没有必填项。改完点底部「保存」，插件会自动重新加载，几秒后生效。密钥本身不填在这里，只填它所在的环境变量名。',
+      configSubtitle: '阅读、按页问答和划词翻译开箱即用；可选功能按需配置。',
+      configSummary: 'Zotero 伴读：MinerU、Zotero 路径、语义索引、云端 key 与模型覆盖',
+      configIntro: '没有必填项。修改后点底部「保存并生效」，插件会自动重载。',
+      returnToSession: '返回会话',
+      returnToSessionTitle: '回到当前对话',
       saveConfig: '保存并生效',
       discardChanges: '放弃修改',
       configSaved: '已保存；宿主正在重载插件，稍等片刻生效。',
+      configSavedEnv: '配置已保存，密钥已写入 ~/.dsh/.env。建议重启 DSH，确保所有功能都使用新密钥。',
       configDirty: '有未保存的改动，点「保存并生效」后应用',
       localKeyNone: '尚未授权 —— 不影响读论文；第一次写批注时 Zotero 会弹一次授权框',
-      localKeyReady: '已授权（保存于 {{date}}，与当前 Zotero 实例匹配）',
+      localKeyReady: '已授权（保存于 {{date}}）',
       localKeyMismatch: '已保存授权（{{date}}），但与当前 Zotero 实例不匹配；首次写入时会重新请求授权',
       localKeyUnknown: '已保存授权（保存于 {{date}}）；当前没探测到 Zotero，无法确认是否为同一实例',
       cfgStart: '开始使用',
@@ -264,9 +268,8 @@ window.__ModuleLoader__.load({
       cfgBadgeCheck: '必查 · 通常自动',
       cfgBadgeOptional: '可选',
       cfgBadgeDefault: '默认即可',
-      cfgBadgeReserved: '预留 · 暂未使用',
       cfgSummaryFollow: '跟随当前会话',
-      cfgSummaryPick: '已指定模型',
+      cfgSummaryPick: '已指定模型（思考程度：模型默认）',
       cfgSummaryPartial: '只填了一项 · 仍跟随当前会话',
       cfgSummaryMineruOff: '已关闭 · 普通 PDF 不需要',
       cfgSummaryMineruLocal: '本地服务',
@@ -274,13 +277,13 @@ window.__ModuleLoader__.load({
       cfgSummaryCloudOn: '已读到 key',
       cfgSummaryCloudOff: '未配置 · 可选',
       cfgZotero: 'Zotero 本地库',
-      cfgZoteroDesc: '直接读取这台电脑上的 Zotero 资料库，不会修改你的 Zotero 数据。装在默认位置时什么都不用填。',
+      cfgZoteroDesc: '只读本机 Zotero 资料库，不会修改你的 Zotero 数据。默认位置可留空。',
       cfgZoteroDataDir: 'Zotero 数据目录',
       cfgZoteroDataDirPlaceholder: '留空自动查找（推荐）',
       cfgZoteroDataDirHint: '不知道填什么就先留空。自动找不到或提示目录无效时，填 Zotero「设置 → 高级 → 文件和文件夹 → 数据存储位置」显示的文件夹，里面应有 `zotero.sqlite`。',
       cfgLocalKey: '写回批注的授权',
       cfgModels: '翻译与解释用哪个模型',
-      cfgModelsHint: '什么都不填，划词翻译和解释就使用当前会话顶部选中的模型，推荐保持默认。只有想固定用另一个模型时，才在对应功能里同时选择服务商和模型。',
+      cfgModelsHint: '默认跟随当前会话模型。指定模型时可选择该模型公布的思考程度；留空则用模型默认。服务商和模型列表始终显示完整目录，不按输入筛选，也可手动输入。',
       catalogLoading: '正在读取可用模型目录…',
       catalogFailures: '以下服务商读取模型目录失败：',
       featureTranslate: '划词翻译',
@@ -290,10 +293,21 @@ window.__ModuleLoader__.load({
       cfgFeaturePartialHint: '只填一项不会生效，仍跟随当前会话；请同时选择服务商和模型。',
       cfgColumnProvider: '服务商',
       cfgColumnModel: '模型',
+      cfgColumnEffort: '思考程度',
+      cfgEffortDefault: '模型默认（不指定）',
+      cfgEffortHint: '指定模型时生效：只请求所选档位，留空则用模型默认。跟随当前会话时沿用会话设置。',
+      cfgEffortFallback: '模型目录未提供此模型的思考档位，以下为通用档位，可能不被上游接受。',
+      cfgEffortUnsupported: '当前值 {{effort}} 不在该模型公布的档位中，可能被拒绝；请改选或恢复模型默认。',
+      cfgEffortNone: '此模型未公布思考档位，将使用模型默认。',
+      cfgEffortChooseModel: '先选择服务商和模型，再选择思考程度。',
+      cfgSummaryPickEffort: '已指定模型 · 思考：{{effort}}',
       cfgProviderPlaceholder: '选择或输入服务商',
       cfgModelPlaceholder: '选择或输入模型',
+      cfgPickerOpen: '显示全部选项',
+      cfgPickerClose: '收起选项',
+      cfgPickerEmpty: '该服务商暂无可选模型，仍可手动输入',
       mineruTitle: '扫描件与公式乱码修复（MinerU 增强）',
-      mineruHint: '普通 PDF 自带文字层，不需要 MinerU。只有扫描件（选不中文字）或公式被拆得乱七八糟时，才需要开启它重新解析。这是可选增强，不开也能正常读论文。',
+      mineruHint: '可选增强：扫描件或公式乱码时重新解析 PDF。普通 PDF 不需要开启。',
       mineruNone: '关闭（默认）',
       mineruNoneDesc: '直接使用 PDF 自带的文字，速度最快；普通论文保持这一项即可',
       mineruLocal: '本地 MinerU 服务',
@@ -303,7 +317,7 @@ window.__ModuleLoader__.load({
       mineruLocalUrl: '本地服务地址',
       cfgMineruLocalUrlHint: '默认 http://127.0.0.1:8000；只有改了 MinerU 端口或部署在别处时才需要改。',
       cfgMineruTokenEnv: 'MinerU token 变量名',
-      cfgMineruTokenHelp: '在 mineru.net 申请 token，在 ~/.dsh/.env 加一行 MINERU_API_TOKEN=你的token，保存后重启 DSH。这里保持默认变量名即可。',
+      cfgMineruTokenHelp: '在 mineru.net 申请 token。可直接在右侧粘贴密钥，保存时自动写入 ~/.dsh/.env；变量名保持默认即可。重启 DSH 后生效。',
       mineruAuto: '扫到扫描件时自动改用 MinerU',
       cfgMineruAutoHint: '默认开启，仅在上面选了本地服务或云端 API 时生效。',
       testConnection: '测试连接',
@@ -312,29 +326,90 @@ window.__ModuleLoader__.load({
       testFail: '连接失败',
       cfgMineruCloudTestOk: '已读到 token；是否能解析要到首次使用时才验证',
       cfgMineruTestHint: '测试的是已保存的设置',
-      cfgCloud: '云端批注（Zotero Web API）',
-      cfgCloudHint: '可选备用通道：当本机读不到 Zotero 库，或本地无法写入批注时，插件改用 Zotero 官方云端 API 读写批注。本地一切正常时不需要配置。它用的是 zotero.org 的 API key，与「写回批注的授权」不是同一个 key。',
+      cfgCloud: '云端 Web API（批注与元数据）',
+      cfgCloudHint: '可选：通过 Zotero 官方云端服务读写批注和元数据。仅支持个人库，不上传附件；本地通道正常时不需要。云端 key 与本地写回授权是两回事。',
       cfgCloudKeyEnv: 'Zotero 云端 key 变量名',
-      cfgCloudKeyHelp: '获取：打开 zotero.org/settings/keys → Create new key；需要云端写批注就勾选 Allow write access。把 key 写进 ~/.dsh/.env：ZOTERO_API_KEY=你的key，保存后重启 DSH。这里填变量名，不是 key 本身。',
+      cfgCloudKeyHelp: '在 zotero.org/settings/keys 创建 key；要写入元数据或批注需勾选 Allow write access（写权限）。在右侧粘贴密钥，保存时自动写入 ~/.dsh/.env；重启 DSH 后生效。',
       cfgCloudUserID: '云端 userID',
       cfgCloudUserIDPlaceholder: '留空自动识别（推荐）',
-      cfgCloudUserIDHint: '留空即可，读到 key 后插件会自动识别你的账号。只有自动识别失败时才需要手填：打开 zotero.org/settings/keys，页面顶部那串数字就是 userID（只填数字）。',
-      cfgEnvPresent: '✓ 已读到环境变量 {{name}} 的密钥（不显示内容）',
-      cfgEnvAbsent: '未读到：请在 ~/.dsh/.env 添加一行 {{name}}=你的密钥，保存后重启 DSH。',
+      cfgCloudUserIDHint: '留空即可，读到 key 后会自动识别账号。识别失败时再填：zotero.org/settings/keys 页面顶部的数字 userID。',
+      cfgEnvName: '变量名',
+      cfgEnvValue: '密钥值',
+      cfgKeyPlaceholder: '粘贴密钥（保存后清空）',
+      cfgKeyReplace: '替换 ~/.dsh/.env 中已有的同名变量',
+      cfgKeyNeedConfirm: '变量 {{name}} 已存在，未覆盖；请先勾选「替换已存在的同名变量」再保存。',
+      cfgEnvPresent: '✓ 已从环境变量 {{name}} 读到密钥（不显示内容）',
+      cfgEnvAbsent: '未设置；可在右侧输入密钥，保存时自动写入 ~/.dsh/.env，重启 DSH 后生效。',
+      cfgEnvInFile: '✓ 已写入 ~/.dsh/.env，重启 DSH 后生效。',
+      cfgEnvPending: '✓ 已写入 ~/.dsh/.env；当前进程启动时读到的值不同，重启 DSH 后生效。',
+      cfgEnvShadowed: '当前进程已从系统或项目环境读到同名变量，写入 ~/.dsh/.env 不会覆盖它；请在原来源修改或换一个变量名。',
       cfgEnvNoName: '留空会使用默认变量名；不确定就保留输入框里的默认值。',
       cfgEnvUnsaved: '变量名有改动 —— 保存后才会按新的变量名读取密钥',
-      cfgAdvanced: '高级选项',
-      cfgAdvancedDesc: '以下通常不需要改。',
-      cfgDataDir: '插件缓存目录',
-      cfgDataDirHint: '存放缓存、搜索记录和批注授权。一般不用改；留空用 ~/.dsh-zotero-reader。',
+      cfgDataDir: '插件数据目录',
+      cfgDataDirHint: '插件的存储根目录，保存 PDF 解析缓存、搜索记录、批注授权和默认语义索引。一般不用改；留空使用用户主目录下的 .dsh-zotero-reader。改动后，原目录里的缓存、记录和旧索引不会自动迁移。',
+      cfgIndexDirOverrideLabel: '单独设置语义索引位置',
+      cfgIndexDirOverrideHint: '默认保存在插件数据目录下的 semantic-index 文件夹。只有想把索引单独放到别的盘时才开启；需要填写绝对路径，旧索引不会自动迁移，需在新位置重建。',
       cfgResolvedDataDir: '当前实际使用',
-      cfgEfforts: '翻译和解释的尝试档位',
-      cfgEffortsHint: '一般不用改。翻译和解释会按这个顺序逐个尝试推理档位直到成功；只有翻译报错、返回空白或明显变慢时才调整。逗号分隔，「默认」代表不指定档位、交给模型。',
-      effortDefaultToken: '默认',
-      cfgEmbeddingKeyEnv: '向量检索密钥的环境变量名（预留，当前版本未使用）',
+      cfgEmbeddingKeyEnv: '语义检索密钥的环境变量名',
+      cfgSemantic: '语义检索与索引',
+      cfgSemanticHint: '可选：配置向量模型后，可按意思检索文献和 PDF 正文。不配置也能正常阅读、关键词搜索和批注。首次构建或重建索引可在对话里让助手调用 zotero_index。',
+      cfgEmbeddingKeyHelp: '在硅基流动（siliconflow.cn）申请 key。默认 BAAI/bge-m3 是免费模型；也可使用其他 OpenAI 兼容服务。在右侧粘贴密钥，保存时自动写入 ~/.dsh/.env；重启 DSH 后生效。',
+      cfgEmbeddingModel: 'Embedding 模型',
+      cfgEmbeddingModelHint: '默认 BAAI/bge-m3。更换模型或向量维度后，需要重建已有索引。',
+      cfgEmbeddingBaseUrl: 'Embedding 接口地址',
+      cfgEmbeddingBaseUrlHint: 'OpenAI 兼容接口地址，默认 https://api.siliconflow.cn/v1。换服务时填对应地址。',
+      cfgEmbeddingBatchSize: '每批请求条数',
+      cfgEmbeddingBatchHint: '每次请求发送的文本条数，范围 1–256，默认 32。',
+      cfgEmbeddingBatchEmpty: '已留空：保存时将使用默认值 32（需为 1–256 的整数）。',
+      cfgEmbeddingBatchInvalid: '请输入 1–256 的整数；当前输入无效，保存时将回退到默认值 32。',
+      cfgSemanticIndexDir: '自建索引目录',
+      cfgSemanticIndexGroup: '索引数据库',
+      cfgSemanticIndexDirPlaceholder: '例如 D:/zotero-index',
+      cfgSemanticIndexDirHint: '单独存放语义索引的绝对路径。修改后旧索引不会自动迁移，需要在新位置用 zotero_index 的 build 或 refresh 重建。',
+      cfgSemanticIndexFulltext: '同时索引 PDF 正文',
+      cfgSemanticIndexFulltextHint: '默认只索引题录等元数据。开启后也嵌入 PDF 正文，索引更大、更慢、更耗 embedding 额度；更改后需更新或重建索引。',
+      cfgSemanticAutoUpdate: '自动增量更新自建索引',
+      cfgSemanticAutoUpdateHint: '每 5 分钟更新已建成的自建索引，只重算新增或变化的内容，清理已删除条目。可能消耗 embedding 额度。不自动首次构建或重建；失败后重试，pause/stop 也会暂停或停止更新。保存后生效。',
+      cfgSemanticIndexOwn: '自建索引',
+      cfgSemanticIndexStateBuilt: '已建成 · {{items}} 篇文献，{{passages}} 段',
+      cfgSemanticIndexStateMissing: '尚未建立',
+      cfgSemanticIndexStateEmpty: '尚无已写入的向量',
+      cfgSemanticIndexStateIncompatible: '嵌入器或维度不匹配，需要重建',
+      cfgSemanticIndexStateCorrupt: '索引文件无法读取，需要重建',
+      cfgSemanticIndexWhere: '位置：{{path}}',
+      cfgSemanticIndexOwnMissingHint: '自建索引尚未建立：自动更新只维护已建成的索引，不会自动首次构建。请在对话里让助手调用 zotero_index（action 为 build）完成首次构建。',
+      cfgSemanticIndexEmptyHint: '索引文件已存在，但还没有写入向量。请让助手调用 zotero_index（action 为 build）继续构建。',
+      cfgSemanticIndexIncompatibleHint: '当前索引由 {{embedder}} 建立，与当前配置的模型或维度不一致。请让助手调用 zotero_index（action 为 refresh）重建。',
+      cfgSemanticIndexCorruptHint: '自建索引文件无法读取。请让助手调用 zotero_index（action 为 refresh）重建。',
+      cfgSemanticIndexReuse: '只读复用索引（兼容旧配置）',
+      cfgSemanticIndexReuseOk: '{{items}} 篇文献，{{passages}} 段 · 只读，不参与自动更新',
+      cfgSemanticIndexReuseMissing: '配置的文件不存在',
+      cfgSemanticIndexReuseUnreadable: '文件存在但无法读取，或嵌入器不兼容',
+      cfgSemanticIndexReuseHint: '此配置来自旧版本，设置页不再提供该入口；可以在配置中清空 semanticIndexPath 以改用自建索引。',
+      cfgSemanticIndexUsageHint: '索引位置：{{path}}。检索前需要先用 zotero_index 的 build 建立自建索引；建立后可按需要开启自动增量更新。',
+      cfgSemanticAutoChecking: '检查中',
+      cfgSemanticAutoStopping: '正在停止',
+      cfgSemanticAutoPaused: '已暂停 · 下次检查',
+      cfgSemanticAutoStopped: '已停止 · 手动 build/update 恢复',
+      cfgSemanticAutoWaiting: '等待下次检查',
+      cfgSemanticAutoDeferred: '等待其他索引任务',
+      cfgSemanticAutoUninitialized: '未建成 · 仅手动构建',
+      cfgSemanticAutoIncompatible: '嵌入器或维度不匹配 · 需手动重建',
+      cfgSemanticAutoUnavailable: '索引不可用 · 请查看状态',
+      cfgSemanticAutoEmpty: '索引为空 · 仅手动构建',
+      cfgSemanticAutoError: '更新失败 · 将退避重试',
+      cfgSemanticManageHelp: '在对话中让助手调用 zotero_index：build 首次构建或续建，update 增量更新，refresh 重建，status 查看状态。pause/resume/stop 控制构建；搜索用 zotero_semantic_search。',
+      cfgSummarySemanticOn: '已读到 key',
+      cfgSummarySemanticOff: '未配置 · 可选',
+      cfgToolsAllowPermanentDelete: '允许插件永久清除 Zotero 条目（危险，默认关闭）',
+      cfgToolsAllowPermanentDeleteHint: '这是给 Zotero 条目（文献记录）的权限，不会清空缓存或设置。开启只表示允许插件使用 zotero_delete_items；只有插件真正调用该工具、且参数 confirm 明确为 true 时才会触发永久清除检查。即使开启并确认，当前版本仍会拒绝执行并建议改用回收站 zotero_trash_items；在 Zotero 客户端手动清空回收站仍可能永久删除。',
+      cfgToolSafety: 'Zotero 工具权限',
+      cfgToolDisclosure: '按需披露 Zotero 工具',
+      cfgToolDisclosureHint: '默认列出全部 Zotero 工具。开启后先只提供 zotero_load_tools，模型可按需把工具加载到当前会话，不影响其他会话。保存后自动重载生效。',
     }
     const en = {
       title: 'Zotero Paper Reader',
+      themeHost: 'Match app theme',
       themeLight: 'Light',
       themeDark: 'Dark',
       themeWarm: 'Warm',
@@ -472,15 +547,18 @@ window.__ModuleLoader__.load({
       /* ------------------- Plugin-page configuration ------------------- */
       nav: 'Zotero Paper Reader',
       configTitle: 'Zotero Paper Reader settings',
-      configSubtitle: 'Local PDF reading, page-aware Q&A and selection translation work out of the box. Only scans, cloud annotations or pinning a different model need anything below.',
-      configSummary: 'Zotero Paper Reader: MinerU, Zotero paths, cloud API key and model overrides',
+      configSubtitle: 'Reading, page-aware Q&A and selection translation work out of the box. Configure optional features only if you need them.',
+      configSummary: 'Zotero Paper Reader: MinerU, Zotero paths, semantic index, cloud API key and model overrides',
       configIntro: 'Nothing here is required. Change what you need, then click Save at the bottom: the plugin reloads automatically and the change takes effect in a few seconds. Never paste a key here — only the name of the environment variable that holds it.',
+      returnToSession: 'Back to chat',
+      returnToSessionTitle: 'Return to the current conversation',
       saveConfig: 'Save and apply',
       discardChanges: 'Discard changes',
       configSaved: 'Saved. The host is reloading the plugin; changes apply shortly.',
+      configSavedEnv: 'Configuration saved and the key written to ~/.dsh/.env. Restart DSH to make sure every feature uses the new key.',
       configDirty: 'You have unsaved changes — click Save and apply',
       localKeyNone: 'Not authorized yet — reading papers is unaffected; Zotero asks once on the first annotation write',
-      localKeyReady: 'Authorized (saved {{date}}); matches the current Zotero instance',
+      localKeyReady: 'Authorized (saved {{date}})',
       localKeyMismatch: 'Authorization saved {{date}}, but it does not match the current Zotero instance; authorization will be requested again on the first write',
       localKeyUnknown: 'Authorization saved ({{date}}); Zotero is not reachable right now, so we cannot confirm it is the same instance',
       cfgStart: 'Getting started',
@@ -504,9 +582,8 @@ window.__ModuleLoader__.load({
       cfgBadgeCheck: 'Needed · usually automatic',
       cfgBadgeOptional: 'Optional',
       cfgBadgeDefault: 'Defaults work',
-      cfgBadgeReserved: 'Reserved · not used yet',
       cfgSummaryFollow: 'Following the session',
-      cfgSummaryPick: 'Custom model',
+      cfgSummaryPick: 'Custom model (effort: model default)',
       cfgSummaryPartial: 'Only one field filled · still follows the session',
       cfgSummaryMineruOff: 'Off · regular PDFs do not need it',
       cfgSummaryMineruLocal: 'Local service',
@@ -520,7 +597,7 @@ window.__ModuleLoader__.load({
       cfgZoteroDataDirHint: 'Not sure? Leave it empty. If auto-detection fails or the folder is reported invalid, use Zotero → Settings → Advanced → Files and Folders → Data Directory; it contains `zotero.sqlite`.',
       cfgLocalKey: 'Authorization for writing annotations',
       cfgModels: 'Which model translates and explains',
-      cfgModelsHint: 'Leave everything empty to use the model selected at the top of the current session for selection translation and explanation — this is recommended. Only to pin a different model, choose both the provider and the model for that feature.',
+      cfgModelsHint: 'By default, translation and explanation use the current session model. With a pinned model you can choose a reasoning effort that model publishes; leave it empty for the model default. Provider and model lists always show the full catalog without filtering by input, and you can type your own values.',
       catalogLoading: 'Loading the available model catalog…',
       catalogFailures: 'These providers failed to list their models:',
       featureTranslate: 'Selection translation',
@@ -530,8 +607,19 @@ window.__ModuleLoader__.load({
       cfgFeaturePartialHint: 'Only one field is filled, so this has no effect and the session model is still used. Choose both the provider and the model.',
       cfgColumnProvider: 'Provider',
       cfgColumnModel: 'Model',
+      cfgColumnEffort: 'Reasoning effort',
+      cfgEffortDefault: 'Model default (unspecified)',
+      cfgEffortHint: 'Applies to a pinned model: only the chosen effort is requested; empty uses the model default. Following the session keeps the session setting.',
+      cfgEffortFallback: 'The model catalog publishes no efforts for this model. The generic levels below may be rejected upstream.',
+      cfgEffortUnsupported: 'The current value “{{effort}}” is not among the efforts this model publishes and may be rejected. Pick another or restore the model default.',
+      cfgEffortNone: 'This model publishes no reasoning efforts; the model default will be used.',
+      cfgEffortChooseModel: 'Choose a provider and model first, then a reasoning effort.',
+      cfgSummaryPickEffort: 'Custom model · effort: {{effort}}',
       cfgProviderPlaceholder: 'Choose or type a provider',
       cfgModelPlaceholder: 'Choose or type a model',
+      cfgPickerOpen: 'Show all options',
+      cfgPickerClose: 'Hide options',
+      cfgPickerEmpty: 'No listed models for this provider; you can still type one',
       mineruTitle: 'Scanned PDFs and broken formulas (MinerU)',
       mineruHint: 'Regular PDFs have their own text layer and do not need MinerU. Turn it on only for scans (text you cannot select) or formulas that are badly split — it re-parses the PDF. This is an optional upgrade; reading works fine without it.',
       mineruNone: 'Off (default)',
@@ -543,7 +631,7 @@ window.__ModuleLoader__.load({
       mineruLocalUrl: 'Local service URL',
       cfgMineruLocalUrlHint: 'Defaults to http://127.0.0.1:8000. Change it only if you moved MinerU to another port or another machine.',
       cfgMineruTokenEnv: 'MinerU token variable name',
-      cfgMineruTokenHelp: 'Get a token at mineru.net, add MINERU_API_TOKEN=your-token to ~/.dsh/.env, save, then restart DSH. Keeping the default variable name here is fine.',
+      cfgMineruTokenHelp: 'Get a token at mineru.net. Paste it on the right and saving writes it to ~/.dsh/.env; keeping the default variable name is fine. Restart DSH to load it.',
       mineruAuto: 'Use MinerU automatically when a scan is detected',
       cfgMineruAutoHint: 'On by default; only applies when Local MinerU service or Cloud MinerU API is selected above.',
       testConnection: 'Test connection',
@@ -552,26 +640,86 @@ window.__ModuleLoader__.load({
       testFail: 'Connection failed',
       cfgMineruCloudTestOk: 'Token found; parsing is only verified the first time it is used',
       cfgMineruTestHint: 'Tests the saved settings',
-      cfgCloud: 'Cloud annotations (Zotero Web API)',
-      cfgCloudHint: 'An optional fallback: when this computer cannot read your Zotero library or cannot write annotations locally, the plugin uses Zotero’s official cloud API instead. Nothing to set up while local access works. It uses a zotero.org API key, which is not the same key as the local annotation authorization.',
+      cfgCloud: 'Cloud Web API (annotations and metadata)',
+      cfgCloudHint: 'Optional cloud access for annotations and metadata via Zotero’s official Web API. Personal libraries only; attachments are not uploaded. Not needed when local access works. The cloud key is separate from local annotation authorization.',
       cfgCloudKeyEnv: 'Zotero cloud key variable name',
-      cfgCloudKeyHelp: 'To get one: open zotero.org/settings/keys → Create new key; tick Allow write access if you want to write annotations in the cloud. Put the key in ~/.dsh/.env as ZOTERO_API_KEY=your-key, save, then restart DSH. Here, enter the variable name, not the key itself.',
+      cfgCloudKeyHelp: 'Create a key at zotero.org/settings/keys; tick Allow write access to write metadata or annotations. Paste the key on the right and saving writes it to ~/.dsh/.env; restart DSH to load it.',
       cfgCloudUserID: 'Cloud userID',
       cfgCloudUserIDPlaceholder: 'Detect automatically (recommended)',
       cfgCloudUserIDHint: 'Leave empty: once the key is found the plugin detects your account automatically. Fill this only if detection fails — open zotero.org/settings/keys; the number at the top of the page is your userID (digits only).',
+      cfgEnvName: 'Variable name',
+      cfgEnvValue: 'Key value',
+      cfgKeyPlaceholder: 'Paste key (cleared after saving)',
+      cfgKeyReplace: 'Replace the existing variable of this name in ~/.dsh/.env',
+      cfgKeyNeedConfirm: 'Variable {{name}} already exists and was not overwritten. Tick “Replace the existing variable…” first.',
       cfgEnvPresent: '✓ Found the key in environment variable {{name}} (value not shown)',
-      cfgEnvAbsent: 'Not found: add a line {{name}}=your-key to ~/.dsh/.env, save, then restart DSH.',
+      cfgEnvAbsent: 'Not set. Enter a key on the right and saving writes it to ~/.dsh/.env; restart DSH to load it.',
+      cfgEnvInFile: '✓ Written to ~/.dsh/.env; restart DSH to apply it.',
+      cfgEnvPending: '✓ Written to ~/.dsh/.env, but this process started with a different value. Restart DSH to apply it.',
+      cfgEnvShadowed: 'This process already gets this variable from the system or project environment; writing ~/.dsh/.env will not override it. Change it at the source or use another variable name.',
       cfgEnvNoName: 'Empty means the default variable name is used; if unsure, keep the default shown in the box.',
       cfgEnvUnsaved: 'Variable name changed — the key will be read from the new name after saving',
-      cfgAdvanced: 'Advanced options',
-      cfgAdvancedDesc: 'You normally do not need to touch these.',
-      cfgDataDir: 'Plugin cache folder',
-      cfgDataDirHint: 'Stores caches, search history and annotation authorization. Normally leave as is; empty uses ~/.dsh-zotero-reader.',
+      cfgDataDir: 'Plugin data folder',
+      cfgDataDirHint: 'The plugin storage root for parsed PDF caches, search history, annotation authorization and the default semantic index. Normally leave empty to use .dsh-zotero-reader in your home folder. Changing it does not migrate existing caches, history or indexes.',
+      cfgIndexDirOverrideLabel: 'Use a separate semantic index location',
+      cfgIndexDirOverrideHint: 'By default the index lives in semantic-index under the plugin data folder. Enable this only to store it on another drive. Enter an absolute path. Existing indexes are not moved; rebuild at the new location.',
       cfgResolvedDataDir: 'Currently using',
-      cfgEfforts: 'Translation and explanation attempts',
-      cfgEffortsHint: 'Normally leave as is. Translation and explanation try these reasoning levels in order until one succeeds; adjust only if translation errors, comes back blank or feels slow. Comma-separated; “default” means no specific level, leaving it to the model.',
-      effortDefaultToken: 'default',
-      cfgEmbeddingKeyEnv: 'Environment variable for the embedding key (reserved, not used in this version)',
+      cfgEmbeddingKeyEnv: 'Environment variable for the semantic search key',
+      cfgSemantic: 'Semantic search and index',
+      cfgSemanticHint: 'Optional: configure an embedding service to search papers and PDF text by meaning. Reading, keyword search and annotations work without it. Ask the assistant to call zotero_index in chat to build or rebuild the index.',
+      cfgEmbeddingKeyHelp: 'Get a key from SiliconFlow (siliconflow.cn). The default BAAI/bge-m3 model is free; other OpenAI-compatible embedding services work too. Paste the key on the right and saving writes it to ~/.dsh/.env; restart DSH to load it.',
+      cfgEmbeddingModel: 'Embedding model',
+      cfgEmbeddingModelHint: 'Defaults to BAAI/bge-m3. After changing the model or vector dimensions, rebuild the existing index.',
+      cfgEmbeddingBaseUrl: 'Embedding API base URL',
+      cfgEmbeddingBaseUrlHint: 'Base URL of an OpenAI-compatible API; defaults to https://api.siliconflow.cn/v1. Change it when using another service.',
+      cfgEmbeddingBatchSize: 'Texts per batch',
+      cfgEmbeddingBatchHint: 'Number of texts sent per request, an integer from 1 to 256; default 32. Normally keep the default.',
+      cfgEmbeddingBatchEmpty: 'Left empty: saving will use the default 32 (must be an integer from 1 to 256).',
+      cfgEmbeddingBatchInvalid: 'Enter an integer from 1 to 256. The current input is invalid and saving will fall back to the default 32.',
+      cfgSemanticIndexDir: 'Custom index folder',
+      cfgSemanticIndexGroup: 'Index database',
+      cfgSemanticIndexDirPlaceholder: 'e.g. D:/zotero-index',
+      cfgSemanticIndexDirHint: 'Absolute folder for a separate semantic index. Existing indexes are not moved when this changes; rebuild at the new location with zotero_index build or refresh.',
+      cfgSemanticIndexFulltext: 'Also index PDF full text',
+      cfgSemanticIndexFulltextHint: 'Off by default: only bibliographic metadata is indexed. Turning it on also chunks and embeds PDF text, making the index noticeably larger, slower to build and heavier on embedding quota. Rebuild or update the index after changing this.',
+      cfgSemanticAutoUpdate: 'Automatically update the own index',
+      cfgSemanticAutoUpdateHint: 'Every 5 minutes, update an existing own index: re-embed new or changed content and remove deleted items. May use embedding credits. Does not create the first index or rebuild for a new model. Retries failures; pause/stop also apply. Takes effect after saving.',
+      cfgSemanticIndexOwn: 'Own index',
+      cfgSemanticIndexStateBuilt: 'Built · {{items}} items, {{passages}} passages',
+      cfgSemanticIndexStateMissing: 'Not built yet',
+      cfgSemanticIndexStateEmpty: 'No vectors written yet',
+      cfgSemanticIndexStateIncompatible: 'Embedder or dimension mismatch; rebuild required',
+      cfgSemanticIndexStateCorrupt: 'Index file cannot be read; rebuild required',
+      cfgSemanticIndexWhere: 'Location: {{path}}',
+      cfgSemanticIndexOwnMissingHint: 'The own index has not been built yet: automatic updates only maintain an existing index and never build the first one. Ask the assistant in chat to call zotero_index with action "build".',
+      cfgSemanticIndexEmptyHint: 'The index file exists but no vectors have been written. Ask the assistant to call zotero_index with action "build" to continue.',
+      cfgSemanticIndexIncompatibleHint: 'This index was built by {{embedder}}, which does not match the current model or dimension. Ask the assistant to call zotero_index with action "refresh" to rebuild.',
+      cfgSemanticIndexCorruptHint: 'The own index file cannot be read. Ask the assistant to call zotero_index with action "refresh" to rebuild.',
+      cfgSemanticIndexReuse: 'Read-only reused index (legacy config)',
+      cfgSemanticIndexReuseOk: '{{items}} items, {{passages}} passages · read-only, not auto-updated',
+      cfgSemanticIndexReuseMissing: 'Configured file does not exist',
+      cfgSemanticIndexReuseUnreadable: 'File exists but is unreadable, or the embedder is incompatible',
+      cfgSemanticIndexReuseHint: 'This comes from a legacy configuration; the settings page no longer offers this field. Clear semanticIndexPath in the config to use the own index.',
+      cfgSemanticIndexUsageHint: 'Index location: {{path}}. Call zotero_index action "build" to create the own index before searching; once built you can enable automatic incremental updates.',
+      cfgSemanticAutoChecking: 'Checking',
+      cfgSemanticAutoStopping: 'Stopping',
+      cfgSemanticAutoPaused: 'Paused · next check',
+      cfgSemanticAutoStopped: 'Stopped · manual build/update to resume',
+      cfgSemanticAutoWaiting: 'Waiting for next check',
+      cfgSemanticAutoDeferred: 'Waiting for another index task',
+      cfgSemanticAutoUninitialized: 'Not built · manual build required',
+      cfgSemanticAutoIncompatible: 'Embedder or dimension mismatch · manual rebuild required',
+      cfgSemanticAutoUnavailable: 'Index unavailable · check status',
+      cfgSemanticAutoEmpty: 'Empty index · manual build required',
+      cfgSemanticAutoError: 'Update failed · backoff retry scheduled',
+      cfgSemanticManageHelp: 'Manage the index in chat with zotero_index: action:"status" to inspect, action:"build" for the first build or to resume, action:"update" for incremental changes, action:"refresh" to rebuild, pause/resume/stop to control building, and libraries to list available indexes. Search with zotero_semantic_search.',
+      cfgSummarySemanticOn: 'Key found',
+      cfgSummarySemanticOff: 'Not configured · optional',
+      cfgToolsAllowPermanentDelete: 'Allow the plugin to permanently delete Zotero items (dangerous, off by default)',
+      cfgToolsAllowPermanentDeleteHint: 'This permission concerns Zotero items (bibliographic records), not caches or settings. Enabling it only allows the plugin to use zotero_delete_items. Permanent deletion is checked only when the plugin actually calls that tool with confirm: true. Even then this version still refuses and suggests the trash instead. Emptying the Zotero trash in the Zotero client can still delete items permanently.',
+      cfgToolSafety: 'Zotero tool permissions',
+      cfgToolDisclosure: 'On-demand Zotero tools',
+      cfgToolDisclosureHint: 'By default every Zotero tool is listed directly. Turn this on to expose only zotero_load_tools first; the model then loads the tools it needs into the current conversation. Other conversations are unaffected. Takes effect after the plugin reloads.',
     }
 
 
@@ -1432,6 +1580,7 @@ window.__ModuleLoader__.load({
       .zr-btn:hover:not(:disabled){background:var(--dsh-bg-hover,rgba(255,255,255,.08))}
       .zr-btn:disabled{opacity:.45;cursor:default}
       .zr-btn[data-on="1"]{background:var(--dsh-accent,#3d6af2);border-color:transparent;color:#fff}
+      .zr-btn[data-on="1"]:hover:not(:disabled){background:var(--dsh-accent,#3d6af2);filter:brightness(1.08)}
       /*
        * 阅读区外壳：只负责「撑满剩余高度」。
        *
@@ -1451,7 +1600,7 @@ window.__ModuleLoader__.load({
       .zr-papers-bar{display:flex;align-items:center;gap:2px;padding:6px 8px;border-bottom:1px solid var(--dsh-border,#333);flex:0 0 auto;overflow-x:auto}
       .zr-papers-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;max-width:210px;padding:2px 6px;border-radius:5px;border:0;background:transparent;color:var(--dsh-text-secondary,#9a9a9a);font:inherit;font-size:12px;line-height:1.7;cursor:pointer}
       .zr-papers-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .zr-papers-chip:hover{background:rgba(255,255,255,.06)}
+      .zr-papers-chip:hover{background:var(--dsh-bg-hover,rgba(255,255,255,.06))}
       .zr-papers-chip[data-active="1"]{color:var(--dsh-text-primary,#e6e6e6);font-weight:600}
       .zr-papers-x{opacity:0;font-size:11px;line-height:1;padding:0 1px}
       .zr-papers-chip:hover .zr-papers-x,.zr-papers-chip[data-active="1"] .zr-papers-x{opacity:.55}
@@ -1525,7 +1674,7 @@ window.__ModuleLoader__.load({
       .zr-find-hit[data-current="1"]{background:rgba(255,140,0,.55);
         box-shadow:0 0 0 1px rgba(255,140,0,.95)}
       .zr-note{padding:10px 12px;color:var(--dsh-text-secondary,#9aa0a6);font-size:12px;line-height:1.7}
-      .zr-err{padding:10px 12px;color:#ff8a80;font-size:12px;line-height:1.7}
+      .zr-err{padding:10px 12px;color:var(--dsh-danger,#ff8a80);font-size:12px;line-height:1.7}
       /* 文献库没找到 / 数据目录不可用时的设置引导卡（替代原来的一行红字报错） */
       .zr-lib-setup{margin:14px 12px;padding:14px 16px;border:1px solid rgba(241,152,55,.45);border-radius:8px;background:rgba(241,152,55,.08);color:var(--dsh-text-primary,#e6e6e6);font-size:12.5px;line-height:1.75}
       .zr-lib-setup-title{font-size:13.5px;font-weight:600;margin-bottom:6px;color:var(--dsh-warning,#f19837)}
@@ -1607,13 +1756,13 @@ window.__ModuleLoader__.load({
         padding:4px 12px 6px;flex:0 0 auto}
       .zr-pick-del{margin-left:auto;border:1px solid var(--dsh-border,#3f3f3f);border-radius:5px;
         background:transparent;color:inherit;font-size:11.5px;padding:3px 9px;cursor:pointer}
-      .zr-pick-del:hover:not(:disabled){background:rgba(255,107,107,.14);border-color:#ff6b6b;color:#ff8080}
+      .zr-pick-del:hover:not(:disabled){background:rgba(255,107,107,.14);border-color:var(--dsh-danger,#ff6b6b);color:var(--dsh-danger,#ff8080)}
       .zr-pick-del:disabled{opacity:.45;cursor:default}
       /* 进入/取消选择模式的按钮：低调的描边样式，不抢视线 */
       .zr-pick-enter,.zr-pick-cancel{border:1px solid var(--dsh-border,#3f3f3f);border-radius:5px;
         padding:3px 9px;font-size:11px;cursor:pointer;background:transparent;color:inherit;opacity:.85}
       .zr-pick-enter{margin-left:auto}
-      .zr-pick-enter:hover,.zr-pick-cancel:hover{opacity:1;background:rgba(255,255,255,.08)}
+      .zr-pick-enter:hover,.zr-pick-cancel:hover{opacity:1;background:var(--dsh-bg-hover,rgba(255,255,255,.08))}
       .zr-pick-cancel:disabled{opacity:.45;cursor:default}
       /* 标题行：复选框与标题同一行，标题在剩余宽度里折行 */
       .zr-item-head{display:block}
@@ -1668,7 +1817,7 @@ window.__ModuleLoader__.load({
       .zr-annot-del{margin-left:auto;flex:0 0 auto;border:none;background:transparent;color:inherit;
         opacity:.45;cursor:pointer;font-size:14px;line-height:1;padding:0 2px;border-radius:4px}
       .zr-annot-row:hover .zr-annot-del{opacity:.9}
-      .zr-annot-del:hover{color:#ff6b6b;background:rgba(255,107,107,.12)}
+      .zr-annot-del:hover{color:var(--dsh-danger,#ff6b6b);background:rgba(255,107,107,.12)}
       .zr-annot-comment{margin-top:3px;font-size:11px;line-height:1.5;color:var(--dsh-text-secondary,#9aa0a6);
         border-left:2px solid var(--dsh-border,#444);padding-left:7px}
       .zr-annot-colors{display:flex;align-items:center;gap:5px;padding:8px 12px 2px;flex-wrap:wrap}
@@ -1700,6 +1849,10 @@ window.__ModuleLoader__.load({
       /* 设置整页：头部固定、主体自己滚、底部保存栏常驻（不再用 sticky 浮在内容上）。 */
       .zr-panel-page{height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;padding:22px 24px 0}
       .zr-panel-head{max-width:860px;margin:0 auto 14px;width:100%;flex:0 0 auto}
+      .zr-panel-back{display:inline-flex;align-items:center;gap:5px;margin:0 0 10px;padding:4px 10px 4px 8px;border:1px solid var(--dsh-border,#3a3a3a);border-radius:7px;background:var(--dsh-bg-secondary,#232323);color:var(--dsh-text-primary,#e6e6e6);font-size:12px;line-height:1.5;cursor:pointer}
+      .zr-panel-back:hover{background:var(--dsh-bg-hover,rgba(255,255,255,.08))}
+      .zr-panel-back:focus-visible{outline:2px solid var(--dsh-accent,#3d6af2);outline-offset:2px}
+      .zr-panel-back-arrow{font-size:17px;line-height:1;transform:translateY(-1px)}
       .zr-panel-title{margin:0;font-size:16px;font-weight:600;line-height:1.4;color:var(--dsh-text-primary,#e6e6e6)}
       .zr-panel-sub{margin-top:4px;font-size:12px;line-height:1.55;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-panel-body{max-width:860px;margin:0 auto;width:100%;flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:8px}
@@ -1737,6 +1890,23 @@ window.__ModuleLoader__.load({
       .zr-cfg-field{display:flex;flex-direction:column;gap:4px;min-width:0}
       .zr-cfg-label{font-size:12px;font-weight:500;color:var(--dsh-text-secondary,#b6b6b6)}
       .zr-cfg-label .zr-cfg-badge{margin-left:6px;vertical-align:1px}
+      .zr-cfg-tip{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:15px;height:15px;margin-left:5px;border:1px solid var(--dsh-border,#4a4a4a);border-radius:50%;font-size:10px;font-weight:600;line-height:1;color:var(--dsh-text-tertiary,#9aa0a6);cursor:help;vertical-align:middle;user-select:none}
+      .zr-cfg-tip:hover,.zr-cfg-tip:focus{color:var(--dsh-text-primary,#e6e6e6);border-color:var(--dsh-text-tertiary,#9aa0a6);outline:none}
+      .zr-cfg-tip:focus-visible{outline:2px solid var(--dsh-accent,#3d6af2);outline-offset:2px}
+      .zr-cfg-tip-bubble{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:8;width:max-content;max-width:min(320px,calc(100vw - 72px));box-sizing:border-box;padding:8px 10px;border:1px solid var(--dsh-border,#4a4a4a);border-radius:6px;background:var(--dsh-bg-elevated,#2b2b2b);color:var(--dsh-text-primary,#e6e6e6);font-size:12px;font-weight:400;line-height:1.65;text-align:left;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+      .zr-cfg-tip:hover .zr-cfg-tip-bubble,.zr-cfg-tip:focus .zr-cfg-tip-bubble{display:block}
+      .zr-cfg-label{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0;min-width:0}
+      .zr-cfg-combo{position:relative;display:flex;align-items:center;min-width:0}
+      .zr-cfg-combo .zr-cfg-input{flex:1 1 auto;padding-right:27px;width:100%}
+      .zr-cfg-combo-toggle{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:none;border-radius:4px;background:transparent;color:var(--dsh-text-tertiary,#9aa0a6);font-size:14px;cursor:pointer}
+      .zr-cfg-combo-toggle:hover,.zr-cfg-combo-toggle[aria-expanded="true"]{color:var(--dsh-text-primary,#e6e6e6);background:var(--dsh-bg-hover,rgba(255,255,255,.08))}
+      .zr-cfg-combo-toggle:focus-visible{outline:2px solid var(--dsh-accent,#3d6af2);outline-offset:1px}
+      .zr-cfg-combo-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:6;max-height:210px;overflow-y:auto;padding:4px;border:1px solid var(--dsh-border,#4a4a4a);border-radius:6px;background:var(--dsh-bg-elevated,#2b2b2b);box-shadow:0 5px 16px rgba(0,0,0,.35)}
+      .zr-cfg-combo-option{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;padding:5px 7px;border:none;border-radius:4px;background:transparent;color:var(--dsh-text-primary,#e6e6e6);font-size:12px;line-height:1.5;text-align:left;cursor:pointer}
+      .zr-cfg-combo-option:hover,.zr-cfg-combo-option:focus-visible{background:var(--dsh-bg-hover,rgba(255,255,255,.08));outline:none}
+      .zr-cfg-combo-option[aria-selected="true"]{color:var(--dsh-accent,#7ea6ff)}
+      .zr-cfg-combo-id{font-size:11px;color:var(--dsh-text-tertiary,#9aa0a6);overflow-wrap:anywhere}
+      .zr-cfg-combo-empty{padding:6px 7px;font-size:11px;color:var(--dsh-text-tertiary,#9aa0a6)}
       .zr-cfg-hint{font-size:12px;line-height:1.6;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-cfg-input{border:1px solid var(--dsh-border,#3a3a3a);border-radius:6px;padding:5px 8px;font-size:12px;
         background:var(--dsh-bg-input,transparent);color:inherit;min-width:0}
@@ -1749,13 +1919,33 @@ window.__ModuleLoader__.load({
       .zr-cfg-modes>.zr-radio{flex:1 1 150px;padding:5px 9px}
       .zr-cfg-modes>.zr-radio input{grid-row:1}
       .zr-cfg-pick{display:flex;flex-direction:column;gap:6px}
-      .zr-cfg-grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+      .zr-cfg-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px}
+      .zr-cfg-grid3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:10px 14px}
+      @media (max-width:760px){.zr-cfg-grid3{grid-template-columns:minmax(0,1fr)}}
+      @media (max-width:640px){.zr-cfg-grid2{grid-template-columns:minmax(0,1fr)}}
+      .zr-cfg-grid2 .zr-cfg-input,.zr-cfg-grid3 .zr-cfg-input,.zr-cfg-field>.zr-cfg-input{width:100%;box-sizing:border-box}
+      .zr-cfg-grid3 .zr-cfg-col>.zr-cfg-hint{white-space:normal;overflow-wrap:anywhere}
+      .zr-cfg-select{appearance:auto;min-height:28px;cursor:pointer}
+      .zr-cfg-cred{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px;align-items:start;min-width:0}
+      .zr-cfg-cred-name,.zr-cfg-cred-value{min-width:0}
+      .zr-cfg-cred>.zr-cfg-hint,.zr-cfg-cred>.zr-cfg-cred-confirm{grid-column:1 / -1}
+      .zr-cfg-cred-confirm{align-self:start}
+      @media (max-width:640px){.zr-cfg-cred{grid-template-columns:minmax(0,1fr)}}
+      .zr-cfg-group-title{font-size:12px;font-weight:500;color:var(--dsh-text-secondary,#b6b6b6);padding-top:2px;border-top:1px solid var(--dsh-border,#3a3a3a)}
+      .zr-cfg-index-status{display:flex;flex-direction:column;gap:3px;min-width:0;padding:8px 10px;border:1px solid var(--dsh-border,#3a3a3a);border-radius:6px;background:var(--dsh-bg-secondary,#232323)}
+      .zr-cfg-index-status[data-state="missing"]{border-style:dashed}
+      .zr-cfg-status-line{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+      .zr-cfg-index-state{flex:0 0 auto;font-size:12px;font-weight:500;color:var(--dsh-text-secondary,#b6b6b6)}
+      .zr-cfg-index-value{min-width:0;font-size:12px;line-height:1.6;color:var(--dsh-text-primary,#e6e6e6);overflow-wrap:anywhere}
+      .zr-cfg-index-path{overflow-wrap:anywhere;word-break:break-all}
       .zr-cfg-col{display:flex;flex-direction:column;gap:3px;min-width:0}
       .zr-cfg-col-title{font-size:11.5px;color:var(--dsh-text-tertiary,#8a9096)}
       .zr-cfg-sub{display:flex;flex-direction:column;gap:6px;min-width:0}
+      .zr-cfg-check-line{display:flex;align-items:center;gap:2px;min-width:0;flex-wrap:wrap}
       .zr-cfg-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:0 0 auto;width:100%;max-width:860px;margin:0 auto;padding:10px 2px 14px;background:var(--dsh-bg-primary,#1b1b1b);border-top:1px solid var(--dsh-border,#3a3a3a)}
       .zr-cfg-dirty{font-size:12px;line-height:1.6;color:var(--dsh-warning,#f19837)}
       .zr-cfg-primary{background:var(--dsh-accent,#3d6af2);border-color:var(--dsh-accent,#3d6af2);color:var(--dsh-text-on-accent,#fff)}
+      .zr-cfg-primary:hover:not(:disabled){background:var(--dsh-accent,#3d6af2);border-color:var(--dsh-accent,#3d6af2);color:var(--dsh-text-on-accent,#fff);filter:brightness(1.08)}
       .zr-cfg-primary:disabled{opacity:.6}
       .zr-empty{padding:28px 22px;color:var(--dsh-text-secondary,#9aa0a6);font-size:12.5px;line-height:1.8;text-align:center}
       .zr-spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:zr-spin .8s linear infinite;vertical-align:-2px}
@@ -1930,7 +2120,7 @@ window.__ModuleLoader__.load({
         font-size:11px;background:rgba(0,0,0,.62);padding:2px 6px;border-radius:3px}
       /* 告警态：外部链接被宿主拒掉时用，颜色区分「这是个失败的提示」 */
       .zr-link-tip[data-warn="1"] .zr-tip-line,
-      .zr-link-tip[data-warn="1"] .zr-tip-dim{color:#ffb4ab}
+      .zr-link-tip[data-warn="1"] .zr-tip-dim{color:var(--dsh-danger,#ff8a80)}
       /* 工具条里阅读控件与批注工具之间的分隔线 */
       .zr-sep{width:1px;height:18px;background:var(--dsh-border,#3a3a3a);margin:0 2px;flex:0 0 auto}
       /* 调色板：八个小色块，当前颜色加描边 */
@@ -2000,7 +2190,7 @@ window.__ModuleLoader__.load({
         font-size:12.5px;line-height:1.3;cursor:pointer}
       .zr-annot-menu button:hover{background:rgba(255,255,255,.10)}
       .zr-annot-menu button:disabled{opacity:.5;cursor:default}
-      .zr-annot-menu .zr-annot-menu-del{color:#ff6b6b}
+      .zr-annot-menu .zr-annot-menu-del{color:var(--dsh-danger,#ff6b6b)}
       .zr-annot-menu .zr-annot-menu-del:hover{background:rgba(255,107,107,.14)}
       .zr-menu-swatch{width:13px;height:13px;border-radius:3px;flex:0 0 auto;
         border:1px solid rgba(0,0,0,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
@@ -2060,7 +2250,7 @@ window.__ModuleLoader__.load({
       .zr-annot-tag>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .zr-annot-tag-x{border:0;background:transparent;color:inherit;cursor:pointer;
         font-size:12px;line-height:1;padding:0 2px;opacity:.65}
-      .zr-annot-tag-x:hover{opacity:1;color:#ff6b6b}
+      .zr-annot-tag-x:hover{opacity:1;color:var(--dsh-danger,#ff6b6b)}
       .zr-annot-tag-x:disabled{opacity:.35;cursor:default}
       .zr-annot-card-note{font-size:11px;line-height:1.5;color:var(--dsh-text-tertiary,#8a9096)}
       /* ---------- 四色主题：亮 / 暗 / 暖 / 跟随系统 ----------
@@ -2077,9 +2267,13 @@ window.__ModuleLoader__.load({
        * .page 下的高亮/批注/跳转闪烁/查找块一起反色（黄变蓝）；它们留在 filter 外，
        * 保住各自选定的颜色。filter 只改绘制不改布局，批注坐标仍按未变换的 .page 计算。
        * 亮色无规则：保持白纸黑字。 */
-      .zr-root[data-theme="dark"],.zr-link-tip[data-theme="dark"]{color-scheme:dark;--dsh-accent:#3d6af2;--dsh-bg-primary:#1b1b1b;--dsh-bg-secondary:#232323;--dsh-bg-elevated:#262626;--dsh-bg-hover:rgba(255,255,255,.08);--dsh-bg-input:rgba(0,0,0,.22);--dsh-border:#3a3a3a;--dsh-text-primary:#e6e6e6;--dsh-text-secondary:#b6b6b6;--dsh-text-tertiary:#8a9096}}
-      .zr-root[data-theme="light"],.zr-link-tip[data-theme="light"]{color-scheme:light;--dsh-accent:#2f5fe0;--dsh-bg-primary:#ffffff;--dsh-bg-secondary:#f4f4f6;--dsh-bg-elevated:#ffffff;--dsh-bg-hover:rgba(0,0,0,.06);--dsh-bg-input:#f6f7f9;--dsh-border:#d5d7dd;--dsh-text-primary:#1f2328;--dsh-text-secondary:#4b5563;--dsh-text-tertiary:#6b7280}}
-      .zr-root[data-theme="warm"],.zr-link-tip[data-theme="warm"]{color-scheme:light;--dsh-accent:#b45309;--dsh-bg-primary:#f5ecd9;--dsh-bg-secondary:#efe3c8;--dsh-bg-elevated:#fbf4e4;--dsh-bg-hover:rgba(120,80,30,.10);--dsh-bg-input:#fffaf0;--dsh-border:#d8c39a;--dsh-text-primary:#3b2f23;--dsh-text-secondary:#6b563f;--dsh-text-tertiary:#8a765c}}
+      /* 跟随应用：读取宿主 body 上真实存在的 --dsw-alias-* / --dsw-specific-*（不要伪造不存在的宿主 --dsh-*）；只在本插件子树做别名。 */
+      .zr-root,.zr-panel-page,.zr-link-tip{--dsh-accent:#3d6af2;--dsh-bg-primary:var(--dsw-alias-bg-base,#1b1b1b);--dsh-bg-secondary:var(--dsw-alias-bg-module-platform,#232323);--dsh-bg-elevated:var(--dsw-alias-bg-layer-2,#262626);--dsh-bg-hover:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.08));--dsh-bg-input:var(--dsw-alias-button-ghost-active-fill,rgba(0,0,0,.22));--dsh-border:var(--dsw-alias-border-l3,#3a3a3a);--dsh-text-primary:var(--dsw-alias-label-primary,#e6e6e6);--dsh-text-secondary:var(--dsw-alias-label-secondary,#b6b6b6);--dsh-text-tertiary:var(--dsw-alias-label-secondary,#8a9096);--dsh-text-on-accent:#fff;--dsh-danger:#ff8a80;--dsh-success:#5fb236;--dsh-warning:#f19837}
+      body:not([data-ds-dark-theme]) .zr-root[data-palette="host"],body:not([data-ds-dark-theme]) .zr-panel-page[data-palette="host"],body:not([data-ds-dark-theme]) .zr-link-tip[data-palette="host"]{--dsh-accent:#2f5fe0;--dsh-danger:#b42318;--dsh-success:#237804;--dsh-warning:#ad4e00}
+      /* 手动选择亮/暗/暖：保留显式色板覆盖；system 解析为 light/dark 后也落在这里。 */
+      .zr-root[data-palette="dark"],.zr-panel-page[data-palette="dark"],.zr-link-tip[data-palette="dark"]{color-scheme:dark;--dsh-accent:#3d6af2;--dsh-bg-primary:#1b1b1b;--dsh-bg-secondary:#232323;--dsh-bg-elevated:#262626;--dsh-bg-hover:rgba(255,255,255,.08);--dsh-bg-input:rgba(0,0,0,.22);--dsh-border:#3a3a3a;--dsh-text-primary:#e6e6e6;--dsh-text-secondary:#b6b6b6;--dsh-text-tertiary:#8a9096;--dsh-text-on-accent:#fff;--dsh-danger:#ff8a80;--dsh-success:#5fb236;--dsh-warning:#f19837}
+      .zr-root[data-palette="light"],.zr-panel-page[data-palette="light"],.zr-link-tip[data-palette="light"]{color-scheme:light;--dsh-accent:#2f5fe0;--dsh-bg-primary:#ffffff;--dsh-bg-secondary:#f4f4f6;--dsh-bg-elevated:#ffffff;--dsh-bg-hover:rgba(0,0,0,.06);--dsh-bg-input:#f6f7f9;--dsh-border:#d5d7dd;--dsh-text-primary:#1f2328;--dsh-text-secondary:#4b5563;--dsh-text-tertiary:#5f6874;--dsh-text-on-accent:#fff;--dsh-danger:#b42318;--dsh-success:#237804;--dsh-warning:#ad4e00}
+      .zr-root[data-palette="warm"],.zr-panel-page[data-palette="warm"],.zr-link-tip[data-palette="warm"]{color-scheme:light;--dsh-accent:#b45309;--dsh-bg-primary:#f5ecd9;--dsh-bg-secondary:#efe3c8;--dsh-bg-elevated:#fbf4e4;--dsh-bg-hover:rgba(120,80,30,.10);--dsh-bg-input:#fffaf0;--dsh-border:#d8c39a;--dsh-text-primary:#3b2f23;--dsh-text-secondary:#6b563f;--dsh-text-tertiary:#755d43;--dsh-text-on-accent:#fff;--dsh-danger:#9a2b18;--dsh-success:#306217;--dsh-warning:#8a4300}
       /* 浅底上原来写死的 rgba(255,255,255,*) 悬停几乎看不见，换成随主题的 --dsh-bg-hover */
       .zr-root[data-theme="light"] .zr-papers-chip:hover,
       .zr-root[data-theme="warm"] .zr-papers-chip:hover,
@@ -2095,17 +2289,11 @@ window.__ModuleLoader__.load({
       .zr-root[data-theme="warm"] .zr-pick-enter:hover,
       .zr-root[data-theme="light"] .zr-pick-cancel:hover,
       .zr-root[data-theme="warm"] .zr-pick-cancel:hover{background:var(--dsh-bg-hover)}
-      .zr-root[data-theme="light"] .zr-err,
-      .zr-root[data-theme="warm"] .zr-err{color:#c0392b}
-      .zr-root[data-theme="light"] .zr-annot-menu .zr-annot-menu-del,
-      .zr-root[data-theme="warm"] .zr-annot-menu .zr-annot-menu-del{color:#d32f2f}
+      .zr-annot-menu .zr-annot-menu-del{color:var(--dsh-danger,#ff8a80)}
       /* 悬停浮窗的文字行底衬原为 rgba(0,0,0,.62)，浅底/暖底上配深色字会糊掉，改浅色半透明 */
-      .zr-link-tip[data-theme="light"] .zr-tip-line,
-      .zr-link-tip[data-theme="warm"] .zr-tip-line,
-      .zr-link-tip[data-theme="light"] .zr-tip-link,
-      .zr-link-tip[data-theme="warm"] .zr-tip-link,
-      .zr-link-tip[data-theme="light"] .zr-tip-dim,
-      .zr-link-tip[data-theme="warm"] .zr-tip-dim{background:rgba(255,255,255,.86)}
+      body:not([data-ds-dark-theme]) .zr-link-tip[data-palette="host"] .zr-tip-line,
+      body:not([data-ds-dark-theme]) .zr-link-tip[data-palette="host"] .zr-tip-link,
+      body:not([data-ds-dark-theme]) .zr-link-tip[data-palette="host"] .zr-tip-dim{background:rgba(255,255,255,.86)}
       /* ---------- PDF 页面跟随主题（仅在暗色 / 暖色下，亮色保持白纸黑字） ----------
        * 反白：白纸 #fff → 约 #1f1f1f，黑字 #000 → 约 #e0e0e0（留一点灰，不刺眼），
        * 对比约 12.6:1；hue-rotate(180deg) 把反色造成的色相旋回（蓝仍是蓝、红仍是红）。
@@ -2156,10 +2344,10 @@ window.__ModuleLoader__.load({
      * 默认 dark：四色里没有「跟随宿主」，取暗色可保持现有深色观感不变。
      */
     const THEME_PREF_KEY = 'dsh-zotero-reader:theme'
-    const THEME_PREFS = ['light', 'dark', 'warm', 'system']
-    const THEME_LABELS = { light: 'themeLight', dark: 'themeDark', warm: 'themeWarm', system: 'themeSystem' }
-    const THEME_ICONS = { light: '☀', dark: '☾', warm: '☕', system: '🖥' }
-    const DEFAULT_THEME_PREF = 'dark'
+    const THEME_PREFS = ['host', 'light', 'dark', 'warm', 'system']
+    const THEME_LABELS = { host: 'themeHost', light: 'themeLight', dark: 'themeDark', warm: 'themeWarm', system: 'themeSystem' }
+    const THEME_ICONS = { host: '◐', light: '☀', dark: '☾', warm: '☕', system: '🖥' }
+    const DEFAULT_THEME_PREF = 'host'
     let themePrefCache = null
     const themeListeners = new Set()
 
@@ -2176,7 +2364,7 @@ window.__ModuleLoader__.load({
     }
     function setThemePref(next) {
       if (!THEME_PREFS.includes(next)) return
-      themePrefCache = next
+      themePrefCache = next === DEFAULT_THEME_PREF ? null : next
       try { window.localStorage.setItem(THEME_PREF_KEY, next) } catch { /* 存不下不影响本次会话 */ }
       themeListeners.forEach((fn) => { try { fn() } catch { /* 单个订阅者出错不影响其他 */ } })
     }
@@ -2189,15 +2377,24 @@ window.__ModuleLoader__.load({
         return typeof window.matchMedia === 'function' && Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches)
       } catch { return false }
     }
-    function resolveReaderTheme(pref, systemDark) {
+    /** 宿主的当前主题：布局层在 body 上切换 data-ds-dark-theme，亮色时没有该属性。 */
+    function readHostDark() {
+      try {
+        if (typeof document !== 'undefined' && document.body) return document.body.hasAttribute('data-ds-dark-theme')
+        return typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches
+      } catch { return false }
+    }
+    function resolveReaderTheme(pref, systemDark, hostDark = false) {
+      if (pref === 'host' || !THEME_PREFS.includes(pref)) return hostDark ? 'dark' : 'light'
       if (pref === 'system') return systemDark ? 'dark' : 'light'
-      return pref === 'light' || pref === 'dark' || pref === 'warm' ? pref : 'dark'
+      return pref === 'light' || pref === 'dark' || pref === 'warm' ? pref : (hostDark ? 'dark' : 'light')
     }
 
     /** 订阅主题：pref 是用户选择，resolved 是写进 data-theme 的实际配色，cycle 循环切换。 */
     function useReaderTheme() {
       const [pref, setPref] = useState(getThemePref)
       const [systemDark, setSystemDark] = useState(readSystemDark)
+      const [hostDark, setHostDark] = useState(readHostDark)
       useEffect(() => {
         const off = subscribeTheme(() => setPref(getThemePref()))
         let mq = null
@@ -2208,8 +2405,18 @@ window.__ModuleLoader__.load({
           if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onSystemChange)
           else if (typeof mq.addListener === 'function') mq.addListener(onSystemChange)
         }
+        let observer = null
+        const onHostTheme = () => setHostDark(readHostDark())
+        setHostDark(readHostDark())
+        try {
+          if (typeof MutationObserver === 'function' && document.body) {
+            observer = new MutationObserver(onHostTheme)
+            observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme', 'class', 'style'] })
+          }
+        } catch { observer = null }
         return () => {
           off()
+          try { observer?.disconnect() } catch { /* ignore */ }
           if (mq) {
             if (typeof mq.removeEventListener === 'function') mq.removeEventListener('change', onSystemChange)
             else if (typeof mq.removeListener === 'function') mq.removeListener(onSystemChange)
@@ -2220,7 +2427,10 @@ window.__ModuleLoader__.load({
         const idx = THEME_PREFS.indexOf(getThemePref())
         setThemePref(THEME_PREFS[(idx + 1) % THEME_PREFS.length])
       }, [])
-      return { pref, resolved: resolveReaderTheme(pref, systemDark), cycle }
+      const resolved = resolveReaderTheme(pref, systemDark, hostDark)
+      // host 模式不套插件私有色板，直接继承宿主 body 上的当前主题令牌（含第三方主题覆盖）。
+      const palette = pref === 'host' || !THEME_PREFS.includes(pref) ? 'host' : resolved
+      return { pref, resolved, palette, hostResolved: hostDark ? 'dark' : 'light', cycle }
     }
     function useStyle() {
       useEffect(() => {
@@ -2241,11 +2451,14 @@ window.__ModuleLoader__.load({
         }
 
         const id = 'zr-style'
-        if (document.getElementById(id)) return
-        const el = document.createElement('style')
-        el.id = id
-        el.textContent = CSS
-        document.head.appendChild(el)
+        let el = document.getElementById(id)
+        if (!el) {
+          el = document.createElement('style')
+          el.id = id
+          document.head.appendChild(el)
+        }
+        // 插件重载或开发态热更新会保留宿主 document；样式文本变了要就地更新，不能因旧 <style id> 存在就跳过。
+        if (el.textContent !== CSS) el.textContent = CSS
       }, [])
     }
 
@@ -2687,6 +2900,7 @@ window.__ModuleLoader__.load({
       return h('div', {
         className: 'zr-root',
         'data-theme': theme.resolved,
+        'data-palette': 'host',
         /**
          * browse 态的可见根就是它。父节点 ref 在子节点之后设置，所以 readPane 隐藏时
          * 存下来的是这个 shell（它可见）；read 态则反过来，`readPane` 才是可见的那个。
@@ -3489,13 +3703,12 @@ window.__ModuleLoader__.load({
      */
     const EFFORT_FALLBACKS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
-    /** 本地授权 key 的一句话状态：只描述「有没有、什么时候存的、实例是否匹配」。 */
+    /** 本地授权 key 的一句话状态：有保存的授权就如实显示已授权与保存日期。 */
     function localKeyLine(t, localKey) {
       if (!localKey?.authorized) return t('localKeyNone')
       const date = localKey.savedAt ? String(localKey.savedAt).slice(0, 10) : '—'
-      if (localKey.matches === true) return t('localKeyReady').replace('{{date}}', date)
-      if (localKey.matches === false) return t('localKeyMismatch').replace('{{date}}', date)
-      return t('localKeyUnknown').replace('{{date}}', date)
+      // Server-ID 变化只影响诊断匹配标记，不据此断言用户未授权或首次写入会重弹框。
+      return t('localKeyReady').replace('{{date}}', date)
     }
 
     /**
@@ -3508,6 +3721,44 @@ window.__ModuleLoader__.load({
      * 秘密不再有输入框：这里只填**环境变量名**，值放在 ~/.dsh/.env，
      * 后端只回 `xxxPresent` / `xxxLength`，页面拿不到也不展示明文。
      */
+    /** 语义检索字段的兜底默认值，与 host 归一化保持一致。 */
+    const SEMANTIC_DEFAULTS = {
+      embeddingModel: 'BAAI/bge-m3',
+      embeddingBaseUrl: 'https://api.siliconflow.cn/v1',
+      embeddingBatchSize: 32,
+      semanticAutoUpdate: false,
+    }
+    const EMBEDDING_BATCH_DEFAULT = SEMANTIC_DEFAULTS.embeddingBatchSize
+    /** 配置页草稿：来自 /config，但补齐宿主可能未返回的字段（undefined 不能变成受控输入框的非受控值）。 */
+    function normalizeConfigDraft(raw) {
+      const src = raw && typeof raw === 'object' ? raw : {}
+      return {
+        ...src,
+        embeddingApiKeyEnv: src.embeddingApiKeyEnv ?? '',
+        embeddingModel: src.embeddingModel ?? SEMANTIC_DEFAULTS.embeddingModel,
+        embeddingBaseUrl: src.embeddingBaseUrl ?? SEMANTIC_DEFAULTS.embeddingBaseUrl,
+        embeddingBatchSize: src.embeddingBatchSize ?? EMBEDDING_BATCH_DEFAULT,
+        semanticIndexDir: src.semanticIndexDir ?? '',
+        semanticIndexFulltext: src.semanticIndexFulltext === true,
+        semanticIndexPath: src.semanticIndexPath ?? '',
+        semanticAutoUpdate: src.semanticAutoUpdate === true,
+        toolsAllowPermanentDelete: src.toolsAllowPermanentDelete === true,
+        toolDisclosure: src.toolDisclosure === 'on-demand' ? 'on-demand' : 'eager',
+        features: src.features ?? {},
+      }
+    }
+    /** 把批大小输入转成 1–256 的整数；留空用默认 32，非法输入返回 null（不把字符串当数字提交）。 */
+    function parseEmbeddingBatchSize(value) {
+      if (typeof value === 'number') {
+        return Number.isInteger(value) && value >= 1 && value <= 256 ? value : null
+      }
+      const raw = String(value ?? '').trim()
+      if (raw === '') return EMBEDDING_BATCH_DEFAULT
+      if (!/^\d+$/.test(raw)) return null
+      const n = Number(raw)
+      return Number.isSafeInteger(n) && n >= 1 && n <= 256 ? n : null
+    }
+
     function PluginConfigPage({ t, view }) {
       const [state, setState] = useState(null)
       const [draft, setDraft] = useState(null)
@@ -3522,12 +3773,23 @@ window.__ModuleLoader__.load({
       const [health, setHealth] = useState(null)
       /** 模型两态的界面选择（'follow' | 'pick'），按功能名存；没有记录时由已填的 provider/model 推断。 */
       const [featureModes, setFeatureModes] = useState({})
+      /** 当前展开的自定义模型下拉；不做输入过滤，始终展示所选服务商的完整目录。 */
+      const [openPicker, setOpenPicker] = useState(null)
+      /** 为空时只显示「单独设置语义索引位置」开关；已有自定义目录或手动开启后才显示输入框。 */
+      const [customIndexOpen, setCustomIndexOpen] = useState(false)
+      /** 待写入 .env 的密钥草稿，按用途索引；只存在于当前页面内存，不来自也不进入 /config 草稿。 */
+      const [keyDrafts, setKeyDrafts] = useState({ mineru: '', cloud: '', embedding: '' })
+      const [keyOverwrite, setKeyOverwrite] = useState({ mineru: false, cloud: false, embedding: false })
 
       const adopt = useCallback((data) => {
         setState(data)
-        setDraft(data.config)
+        setDraft(normalizeConfigDraft(data.config))
         /** 重新载入后，界面选择重新由已保存的值推断（见 render 里的 featureModeOf）。 */
         setFeatureModes({})
+        setOpenPicker(null)
+        setCustomIndexOpen(false)
+        setKeyDrafts({ mineru: '', cloud: '', embedding: '' })
+        setKeyOverwrite({ mineru: false, cloud: false, embedding: false })
       }, [t])
 
       const load = useCallback(async () => {
@@ -3615,6 +3877,42 @@ window.__ModuleLoader__.load({
         },
       }))
 
+      /** 指定模型时读取目录内联的 reasoning（由 /models 的 resolveModelInfo 得到），不逐模型发请求。 */
+      const modelInfoOf = (provider, model) => {
+        const p = String(provider ?? '').trim()
+        const m = String(model ?? '').trim()
+        if (!p || !m) return null
+        return modelsOf(p).find((entry) => entry?.id === m) ?? null
+      }
+
+      /** 档位选项：公布过就用模型自己的档位；没公布时只作可选兜底，并明确提示。 */
+      const effortOptionsOf = (provider, model) => {
+        const efforts = modelInfoOf(provider, model)?.reasoning?.efforts
+        if (Array.isArray(efforts) && efforts.length > 0) {
+          return { options: efforts.filter((e) => e && typeof e.id === 'string' && e.id), fallback: false, known: true }
+        }
+        return { options: EFFORT_FALLBACKS.map((id) => ({ id, name: id })), fallback: true, known: false }
+      }
+
+      /** 问号提示：说明默认收起，仅在悬停或键盘聚焦时显示，并作为无障碍说明文本。 */
+      const tip = (content) => {
+        if (typeof content !== 'string' || !content.trim()) return null
+        return h('span', {
+          className: 'zr-cfg-tip', tabIndex: 0, role: 'note', 'aria-label': content,
+          onClick: (e) => { e.preventDefault?.(); e.stopPropagation?.() },
+          onKeyDown: (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault?.(); e.stopPropagation?.() }
+          },
+        }, '?', h('span', { className: 'zr-cfg-tip-bubble', role: 'tooltip' }, content))
+      }
+
+      const sectionHints = {
+        models: t('cfgModelsHint'),
+        mineru: t('mineruHint'),
+        cloud: t('cfgCloudHint'),
+        semantic: t('cfgSemanticHint'),
+      }
+
       const text = (key, placeholder) => h('input', {
         className: 'zr-input zr-cfg-input',
         value: draft[key] ?? '',
@@ -3623,9 +3921,8 @@ window.__ModuleLoader__.load({
       })
 
       const field = (label, control, hint) => h('label', { className: 'zr-cfg-field' },
-        h('span', { className: 'zr-cfg-label' }, label),
+        h('span', { className: 'zr-cfg-label' }, label, tip(hint)),
         control,
-        hint ? h('span', { className: 'zr-cfg-hint' }, hint) : null,
       )
 
       /** 目录只在 host 返回时才用；null / 空目录都让输入框自然退回手输。 */
@@ -3636,30 +3933,103 @@ window.__ModuleLoader__.load({
         return Array.isArray(list) ? list : []
       }
 
+      /** 可输入也可展开的目录选择框。展开后始终给出完整选项，不随输入值筛选。 */
+      const combo = ({ id, value, placeholder, options, emptyText, onInput, onChoose }) => {
+        const isOpen = openPicker === id
+        const listId = `zr-cfg-${id}-options`
+        const current = String(value ?? '')
+        return h('div', {
+          className: 'zr-cfg-combo',
+          onBlur: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpenPicker((prev) => (prev === id ? null : prev)) },
+        },
+        h('input', {
+          className: 'zr-input zr-cfg-input',
+          placeholder,
+          role: 'combobox',
+          'aria-expanded': isOpen,
+          'aria-controls': listId,
+          'aria-autocomplete': 'list',
+          autoComplete: 'off',
+          value: current,
+          onClick: () => setOpenPicker(id),
+          onChange: (e) => { onInput(e.target.value); setOpenPicker(id) },
+          onKeyDown: (e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault?.(); setOpenPicker(id) }
+            else if (e.key === 'Escape') { e.preventDefault?.(); setOpenPicker(null) }
+          },
+        }),
+        h('button', {
+          type: 'button',
+          className: 'zr-cfg-combo-toggle',
+          'aria-label': t(isOpen ? 'cfgPickerClose' : 'cfgPickerOpen'),
+          'aria-expanded': isOpen,
+          'aria-controls': listId,
+          onClick: () => setOpenPicker((prev) => (prev === id ? null : id)),
+        }, '▾'),
+        isOpen ? h('div', { className: 'zr-cfg-combo-list', id: listId, role: 'listbox' },
+          options.length === 0
+            ? h('div', { className: 'zr-cfg-combo-empty' }, emptyText || t('cfgPickerEmpty'))
+            : options.map((option) => h('button', {
+              key: option.value,
+              type: 'button',
+              role: 'option',
+              'aria-selected': current === option.value,
+              className: 'zr-cfg-combo-option',
+              onMouseDown: (e) => e.preventDefault?.(),
+              onClick: () => { onChoose(option.value); setOpenPicker(null) },
+            },
+            h('span', { className: 'zr-cfg-combo-name' }, option.label || option.value),
+            option.label && option.label !== option.value ? h('span', { className: 'zr-cfg-combo-id' }, option.value) : null)),
+        ) : null)
+      }
+
+      const providerOptions = providers.map((provider) => ({ value: provider.id, label: provider.name || provider.id }))
+      const customIndex = customIndexOpen || Boolean(String(draft.semanticIndexDir ?? '').trim())
+
       /**
-       * 环境变量名输入 + 状态行。
-       *
-       * 输入的是**变量名**；后端只回 Present/Length，页面拿不到值（长度也不展示），
-       * 所以这里不存在密码框，也不存在「清除 secret」。草稿里的变量名与已保存的不一致时，
-       * 旧的 Present 状态已失效 —— 只提示「保存后生效」，不显示读到/未读到。
+       * 一行凭据录入：左侧变量名，右侧密钥值（密码框，始终不回显已有值）。
+       * 值只留在当前组件内存，保存后立即清空；提交走 /config 的 envKeyWrites。
        */
-      const envField = (key, presentKey, label, placeholder, labelExtra) => {
+      const envField = ({ slot, key, presentKey, label, placeholder, hint, valuePlaceholder }) => {
         const name = String(draft[key] ?? '').trim()
-        /** 已保存配置里的变量名（GET /config 的 config[key]）；草稿与之不同则状态未知。 */
         const savedName = String(state?.config?.[key] ?? '').trim()
         const changed = name !== savedName
+        const fileInfo = state?.envFile?.keys?.[slot] ?? {}
+        const keyValue = keyDrafts[slot] ?? ''
         const status = !name
           ? t('cfgEnvNoName')
           : changed
             ? t('cfgEnvUnsaved')
-            : draft[presentKey]
-              ? t('cfgEnvPresent').replace('{{name}}', name)
-              : t('cfgEnvAbsent').replace('{{name}}', name)
-        const tone = !name || changed ? '' : (draft[presentKey] ? ' zr-cfg-ok' : '')
-        return h('div', { className: 'zr-cfg-field' },
-          h('span', { className: 'zr-cfg-label' }, label, labelExtra ?? null),
-          text(key, placeholder),
+            : fileInfo.pending
+              ? t('cfgEnvPending')
+              : draft[presentKey]
+                ? t('cfgEnvPresent').replace('{{name}}', name)
+                : fileInfo.inFile
+                  ? t('cfgEnvInFile')
+                  : fileInfo.shadowed
+                    ? t('cfgEnvShadowed')
+                    : t('cfgEnvAbsent')
+        const tone = !name || changed ? '' : (draft[presentKey] || fileInfo.inFile ? ' zr-cfg-ok' : '')
+        return h('div', { className: 'zr-cfg-cred' },
+          h('label', { className: 'zr-cfg-field zr-cfg-cred-name' },
+            h('span', { className: 'zr-cfg-label' }, label, tip(hint)),
+            text(key, placeholder),
+          ),
+          h('label', { className: 'zr-cfg-field zr-cfg-cred-value' },
+            h('span', { className: 'zr-cfg-label' }, t('cfgEnvValue')),
+            h('input', {
+              className: 'zr-input zr-cfg-input', type: 'password', autoComplete: 'new-password', spellCheck: false,
+              value: keyValue, placeholder: valuePlaceholder || t('cfgKeyPlaceholder'),
+              onChange: (e) => { const v = e.target.value; setKeyDrafts((prev) => ({ ...prev, [slot]: v })); if (!v) setKeyOverwrite((prev) => ({ ...prev, [slot]: false })) },
+            }),
+          ),
           h('span', { className: `zr-cfg-hint${tone}` }, status),
+          keyValue && fileInfo.inFile && !fileInfo.shadowed
+            ? h('label', { className: 'zr-check zr-cfg-cred-confirm' },
+              h('input', { type: 'checkbox', checked: Boolean(keyOverwrite[slot]), onChange: (e) => { const v = e.target.checked; setKeyOverwrite((prev) => ({ ...prev, [slot]: v })) } }),
+              h('span', null, t('cfgKeyReplace')),
+            )
+            : null,
         )
       }
 
@@ -3680,6 +4050,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'zr-cfg-arrow', 'aria-hidden': 'true' }, '▸'),
           h('span', { className: 'zr-cfg-title' }, title),
           badge(kind, badgeKey),
+          tip(sectionHints[key]),
           h('span', { className: 'zr-cfg-summary' }, summary),
         ),
         ...children,
@@ -3707,11 +4078,15 @@ window.__ModuleLoader__.load({
       }
 
       /** 一个功能是否「两项都填」才生效；只填一项时后端仍按跟随会话处理。 */
-      const featureSummaryOf = (name) => {
+      const featureSummaryOf = (name, short = false) => {
         const f = draft.features?.[name] ?? {}
         const hasProvider = String(f.provider ?? '').trim() !== ''
         const hasModel = String(f.model ?? '').trim() !== ''
-        if (hasProvider && hasModel) return t('cfgSummaryPick')
+        if (hasProvider && hasModel) {
+          if (short) return t('cfgSummaryPick')
+          const effort = String(f.reasoningEffort ?? '').trim()
+          return effort ? t('cfgSummaryPickEffort').replace('{{effort}}', effort) : t('cfgSummaryPick')
+        }
         if (hasProvider || hasModel) return t('cfgSummaryPartial')
         return t('cfgSummaryFollow')
       }
@@ -3724,9 +4099,30 @@ window.__ModuleLoader__.load({
           ...prev,
           features: {
             ...(prev.features ?? {}),
-            [name]: { ...(prev.features?.[name] ?? {}), provider: '', model: '' },
+            [name]: { ...(prev.features?.[name] ?? {}), provider: '', model: '', reasoningEffort: '' },
           },
         }))
+      }
+
+      /** 从目录选择服务商/模型：新模型不支持的旧档位清空，避免留下看不见的无效值。 */
+      const chooseModelPart = (name, part, value) => {
+        setDraft((prev) => {
+          const old = prev.features?.[name] ?? {}
+          const provider = part === 'provider' ? value : (old.provider ?? '')
+          const listed = modelsOf(provider)
+          const model = part === 'provider'
+            ? (listed.some((m) => m.id === old.model) ? old.model : '')
+            : value
+          const known = listed.find((m) => m.id === model)?.reasoning?.efforts
+          let effort = String(old.reasoningEffort ?? '')
+          // 换模型后只保留新模型明确公布的档位；未公布能力的模型不沿用上一个模型的档位。
+          if (!model) effort = ''
+          else if (effort && !(Array.isArray(known) && known.some((e) => e?.id === effort))) effort = ''
+          return {
+            ...prev,
+            features: { ...(prev.features ?? {}), [name]: { ...old, provider, model, reasoningEffort: effort } },
+          }
+        })
       }
       /** MinerU 三选一：值、标题、说明。 */
       const modes = [
@@ -3741,6 +4137,16 @@ window.__ModuleLoader__.load({
         setError(null)
         setNotice(null)
         try {
+          const batchDraft = parseEmbeddingBatchSize(draft.embeddingBatchSize)
+          // 非法批大小不偷偷阻塞保存：在原处给可读提示，提交时回退默认值（数字类型）。
+          const batchInvalid = batchDraft === null
+          const envKeyWrites = ['mineru', 'cloud', 'embedding'].flatMap((slot) => {
+            if (slot === 'mineru' && draft.mineruMode !== 'cloud') return []
+            const value = String(keyDrafts[slot] ?? '').trim()
+            if (!value) return []
+            const nameKey = { mineru: 'mineruTokenEnv', cloud: 'cloudApiKeyEnv', embedding: 'embeddingApiKeyEnv' }[slot]
+            return [{ slot, name: String(draft[nameKey] ?? '').trim(), value, overwrite: Boolean(keyOverwrite[slot]) }]
+          })
           const payload = {
             zoteroDataDir: String(draft.zoteroDataDir ?? '').trim(),
             dataDir: String(draft.dataDir ?? '').trim(),
@@ -3751,16 +4157,27 @@ window.__ModuleLoader__.load({
             cloudApiKeyEnv: String(draft.cloudApiKeyEnv ?? '').trim(),
             cloudUserID: String(draft.cloudUserID ?? '').trim(),
             embeddingApiKeyEnv: String(draft.embeddingApiKeyEnv ?? '').trim(),
+            embeddingModel: String(draft.embeddingModel ?? '').trim(),
+            embeddingBaseUrl: String(draft.embeddingBaseUrl ?? '').trim(),
+            embeddingBatchSize: batchInvalid ? EMBEDDING_BATCH_DEFAULT : batchDraft,
+            semanticIndexDir: String(draft.semanticIndexDir ?? '').trim(),
+            semanticIndexFulltext: Boolean(draft.semanticIndexFulltext),
+            semanticAutoUpdate: Boolean(draft.semanticAutoUpdate),
+            toolsAllowPermanentDelete: Boolean(draft.toolsAllowPermanentDelete),
+            toolDisclosure: draft.toolDisclosure === 'on-demand' ? 'on-demand' : 'eager',
             features: draft.features,
+            ...(envKeyWrites.length > 0 ? { envKeyWrites: envKeyWrites.map(({ name, value, overwrite }) => ({ name, value, overwrite })) } : {}),
           }
           const data = await fetchJson(`${API}/config`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
           })
-          setDraft(data.config)
-          setState((prev) => ({ ...prev, config: data.config }))
-          setNotice(t('configSaved'))
+          setDraft(normalizeConfigDraft(data.config))
+          setState((prev) => ({ ...prev, config: data.config, ...(data.envFile ? { envFile: data.envFile } : {}) }))
+          setKeyDrafts({ mineru: '', cloud: '', embedding: '' })
+          setKeyOverwrite({ mineru: false, cloud: false, embedding: false })
+          setNotice(envKeyWrites.length > 0 ? t('configSavedEnv') : t('configSaved'))
         } catch (e) {
           setError(e.message)
         } finally {
@@ -3788,11 +4205,9 @@ window.__ModuleLoader__.load({
         ? t('cfgCheckModelChecking')
         : (modelReady ? t('cfgCheckModelOk') : t('cfgCheckModelMissing'))
       const writeDots = state?.localKey?.authorized
-        ? { state: state.localKey.matches === true ? 'ok' : 'info', icon: state.localKey.matches === true ? '✓' : '•' }
+        ? { state: 'ok', icon: '✓' }
         : { state: 'info', icon: '•' }
-      const writeText = state?.localKey?.authorized
-        ? (state.localKey.matches === true ? t('cfgCheckWriteOk') : t('cfgCheckWriteOther'))
-        : t('cfgCheckWriteNone')
+      const writeText = state?.localKey?.authorized ? t('cfgCheckWriteOk') : t('cfgCheckWriteNone')
       const mineruDots = draft.mineruMode === 'none'
         ? { state: 'info', icon: '•' }
         : { state: 'ok', icon: '✓' }
@@ -3803,18 +4218,34 @@ window.__ModuleLoader__.load({
         ? { state: 'ok', icon: '✓' }
         : { state: 'info', icon: '•' }
       const cloudSummary = draft.cloudApiKeyPresent ? t('cfgSummaryCloudOn') : t('cfgSummaryCloudOff')
-      /** 草稿是否与已保存配置不同（按内容比较，不看对象引用）。 */
-      const dirty = JSON.stringify(draft) !== JSON.stringify(state?.config)
-      /** 高级选项里「预留」的那一项。 */
-      const reservedExtra = h('span', { className: 'zr-cfg-badge', 'data-kind': 'reserved' }, t('cfgBadgeReserved'))
+      /** 草稿是否与已保存配置不同（按内容比较，不看对象引用；两侧都按默认值补齐后再比）。 */
+      const dirty = JSON.stringify(draft) !== JSON.stringify(normalizeConfigDraft(state?.config))
+        || Object.values(keyDrafts).some((value) => String(value ?? '').trim() !== '')
+      /** 批大小输入：非法只提示并回退默认，不把字符串当数字提交；留空同样回退默认 32。 */
+      const batchParsed = parseEmbeddingBatchSize(draft.embeddingBatchSize)
+      const batchEmpty = String(draft.embeddingBatchSize ?? '').trim() === ''
+      const batchInvalid = batchParsed === null
+      const batchWarn = batchEmpty || batchInvalid
+      const batchHint = batchEmpty
+        ? t('cfgEmbeddingBatchEmpty')
+        : (batchInvalid ? t('cfgEmbeddingBatchInvalid') : t('cfgEmbeddingBatchHint'))
+      const semanticSummary = draft.embeddingApiKeyPresent ? t('cfgSummarySemanticOn') : t('cfgSummarySemanticOff')
+      /** 语义索引只读状态：区分自建索引与旧配置只读复用的索引，避免把旧 Zoteus 文件当成已建成。 */
+      const semanticIndexInfo = state?.semanticIndex ?? null
+      const semanticIndexState = (() => {
+        if (!semanticIndexInfo) return null
+        if (semanticIndexInfo.corrupt) return { kind: 'corrupt', title: t('cfgSemanticIndexStateCorrupt'), hint: t('cfgSemanticIndexCorruptHint'), tone: 'zr-cfg-warn' }
+        if (!semanticIndexInfo.ownExists || !semanticIndexInfo.ownFormat) return { kind: 'missing', title: t('cfgSemanticIndexStateMissing'), hint: t('cfgSemanticIndexOwnMissingHint'), tone: '' }
+        if (semanticIndexInfo.indexedPassages <= 0) return { kind: 'empty', title: t('cfgSemanticIndexStateEmpty'), hint: t('cfgSemanticIndexEmptyHint'), tone: 'zr-cfg-warn' }
+        if (semanticIndexInfo.compatible === false) return { kind: 'incompatible', title: t('cfgSemanticIndexStateIncompatible'), hint: t('cfgSemanticIndexIncompatibleHint').replace('{{embedder}}', semanticIndexInfo.embedderId || '—'), tone: 'zr-cfg-warn' }
+        return { kind: 'built', title: t('cfgSemanticIndexStateBuilt').replace('{{items}}', String(semanticIndexInfo.items)).replace('{{passages}}', String(semanticIndexInfo.passages)), hint: '', tone: 'zr-cfg-ok' }
+      })()
       /**
        * 本地授权状态的颜色：只有「已授权且与当前 Zotero 实例匹配」才用绿色成功；
        * 实例不匹配用橙色提醒；未授权 / 匹配未知（未探测到 Zotero）保持中性。
        */
       const localKey = state?.localKey
-      const localKeyTone = localKey?.authorized
-        ? (localKey.matches === true ? ' zr-cfg-ok' : localKey.matches === false ? ' zr-cfg-warn' : '')
-        : ''
+      const localKeyTone = localKey?.authorized ? ' zr-cfg-ok' : ''
 
       const featureLabels = {
         translate: t('featureTranslate'),
@@ -3823,7 +4254,7 @@ window.__ModuleLoader__.load({
       /** 模型区折叠时的摘要：两个功能都跟随会话才显示「跟随当前会话」，否则列出各自状态。 */
       const modelsSummary = Object.keys(featureLabels).every((name) => featureSummaryOf(name) === t('cfgSummaryFollow'))
         ? t('cfgSummaryFollow')
-        : Object.keys(featureLabels).map((name) => `${featureLabels[name]}：${featureSummaryOf(name)}`).join(' · ')
+        : Object.keys(featureLabels).map((name) => `${featureLabels[name]}：${featureSummaryOf(name, true)}`).join(' · ')
 
       return [
         h('div', { className: 'zr-panel-body', key: 'body' },
@@ -3854,8 +4285,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'zr-cfg-section-head' },
             h('span', { className: 'zr-cfg-title' }, t('cfgZotero')),
             badge('check', 'cfgBadgeCheck'),
+            tip(t('cfgZoteroDesc')),
           ),
-          h('div', { className: 'zr-cfg-section-desc' }, t('cfgZoteroDesc')),
           field(t('cfgZoteroDataDir'), text('zoteroDataDir', t('cfgZoteroDataDirPlaceholder')), t('cfgZoteroDataDirHint')),
           h('div', { className: `zr-cfg-status${localKeyTone}` },
             `${t('cfgLocalKey')}：${localKeyLine(t, state?.localKey)}`),
@@ -3863,20 +4294,20 @@ window.__ModuleLoader__.load({
 
         /* ---------- ② 模型：可选，默认折叠 ---------- */
         fold('models', t('cfgModels'), 'optional', 'cfgBadgeOptional', modelsSummary,
-          h('div', { className: 'zr-cfg-section-desc' }, t('cfgModelsHint')),
           catalogLoading ? h('div', { className: 'zr-cfg-hint' }, t('catalogLoading')) : null,
           catalog?.failures?.length
             ? h('div', { className: 'zr-err' },
               h('div', {}, t('catalogFailures')),
               ...catalog.failures.map((failure) => h('div', { key: failure.id }, `${failure.id}: ${failure.message}`)))
             : null,
-          h('datalist', { id: 'zr-cfg-provider-options' },
-            ...providers.map((provider) => h('option', { key: provider.id, value: provider.id }, provider.name))),
           ...Object.keys(featureLabels).map((name) => {
             const mode = featureModeOf(name)
             const f = draft.features?.[name] ?? {}
             const hasProvider = String(f.provider ?? '').trim() !== ''
             const hasModel = String(f.model ?? '').trim() !== ''
+            const effort = String(f.reasoningEffort ?? '').trim()
+            const effortInfo = effortOptionsOf(f.provider, f.model)
+            const unsupported = !effortInfo.fallback && effort !== '' && !effortInfo.options.some((option) => option.id === effort)
             return h('div', { className: 'zr-cfg-feature', key: name },
               h('div', { className: 'zr-cfg-feature-name' },
                 featureLabels[name],
@@ -3904,34 +4335,53 @@ window.__ModuleLoader__.load({
               ),
               mode === 'pick'
                 ? h('div', { className: 'zr-cfg-pick' },
-                  h('div', { className: 'zr-cfg-grid2' },
-                    h('label', { className: 'zr-cfg-col' },
+                  h('div', { className: 'zr-cfg-grid3' },
+                    h('div', { className: 'zr-cfg-col' },
                       h('span', { className: 'zr-cfg-col-title' }, t('cfgColumnProvider')),
-                      h('input', {
-                        className: 'zr-input zr-cfg-input',
-                        placeholder: t('cfgProviderPlaceholder'),
-                        list: 'zr-cfg-provider-options',
+                      combo({
+                        id: `zr-cfg-provider-${name}`,
                         value: f.provider ?? '',
-                        onChange: (e) => setFeature(name, 'provider', e.target.value),
+                        placeholder: t('cfgProviderPlaceholder'),
+                        options: providerOptions,
+                        onInput: (value) => chooseModelPart(name, 'provider', value),
+                        onChoose: (value) => chooseModelPart(name, 'provider', value),
                       }),
                     ),
-                    h('label', { className: 'zr-cfg-col' },
+                    h('div', { className: 'zr-cfg-col' },
                       h('span', { className: 'zr-cfg-col-title' }, t('cfgColumnModel')),
-                      h('input', {
-                        className: 'zr-input zr-cfg-input',
-                        placeholder: t('cfgModelPlaceholder'),
-                        list: `zr-cfg-model-options-${name}`,
+                      combo({
+                        id: `zr-cfg-model-${name}`,
                         value: f.model ?? '',
-                        onChange: (e) => setFeature(name, 'model', e.target.value),
+                        placeholder: t('cfgModelPlaceholder'),
+                        options: modelsOf(f.provider).map((model) => ({ value: model.id, label: model.name || model.id })),
+                        onInput: (value) => chooseModelPart(name, 'model', value),
+                        onChoose: (value) => chooseModelPart(name, 'model', value),
                       }),
                     ),
+                    hasProvider && hasModel
+                      ? h('div', { className: 'zr-cfg-col' },
+                        h('span', { className: 'zr-cfg-col-title' }, t('cfgColumnEffort'), tip(t('cfgEffortHint'))),
+                        h('select', {
+                          id: `zr-cfg-effort-${name}`,
+                          className: 'zr-input zr-cfg-input zr-cfg-select',
+                          'aria-label': t('cfgColumnEffort'),
+                          value: effort,
+                          onChange: (e) => setFeature(name, 'reasoningEffort', e.target.value),
+                        },
+                        h('option', { value: '' }, t('cfgEffortDefault')),
+                        ...effortInfo.options.map((option) => h('option', { key: option.id, value: option.id }, option.name || option.id)),
+                        unsupported ? h('option', { key: '__saved', value: effort }, effort) : null),
+                        effortInfo.fallback
+                          ? h('span', { className: 'zr-cfg-hint zr-cfg-warn' }, t('cfgEffortFallback'))
+                          : unsupported
+                            ? h('span', { className: 'zr-cfg-hint zr-cfg-warn' }, t('cfgEffortUnsupported').replace('{{effort}}', effort))
+                            : null,
+                      )
+                      : null,
                   ),
-                  h('datalist', { id: `zr-cfg-model-options-${name}` },
-                    ...modelsOf(f.provider)
-                      .map((model) => h('option', { key: model.id, value: model.id }, model.name))),
                   (hasProvider !== hasModel)
                     ? h('div', { className: 'zr-cfg-hint zr-cfg-warn' }, t('cfgFeaturePartialHint'))
-                    : null,
+                    : (!hasProvider && !hasModel ? h('div', { className: 'zr-cfg-hint' }, t('cfgEffortChooseModel')) : null),
                 )
                 : null,
             )
@@ -3940,7 +4390,6 @@ window.__ModuleLoader__.load({
 
         /* ---------- ③ MinerU：可选，默认折叠 ---------- */
         fold('mineru', t('mineruTitle'), 'optional', 'cfgBadgeOptional', mineruSummary,
-          h('div', { className: 'zr-cfg-section-desc' }, t('mineruHint')),
           ...modes.map(([value, label, desc]) => h('label', {
             key: value,
             className: 'zr-radio',
@@ -3960,21 +4409,22 @@ window.__ModuleLoader__.load({
             : null,
           draft.mineruMode === 'cloud'
             ? h('div', { className: 'zr-cfg-sub' },
-              envField('mineruTokenEnv', 'mineruTokenPresent', t('cfgMineruTokenEnv'), 'MINERU_API_TOKEN'),
-              h('div', { className: 'zr-cfg-help' }, t('cfgMineruTokenHelp')),
+              envField({ slot: 'mineru', key: 'mineruTokenEnv', presentKey: 'mineruTokenPresent', label: t('cfgEnvName'), placeholder: 'MINERU_API_TOKEN', hint: t('cfgMineruTokenHelp') }),
             )
             : null,
           draft.mineruMode !== 'none'
             ? h('div', { className: 'zr-cfg-sub' },
-              h('label', { className: 'zr-check' },
+              h('div', { className: 'zr-cfg-check-line' },
+                h('label', { className: 'zr-check' },
                 h('input', {
                   type: 'checkbox',
                   checked: Boolean(draft.mineruAutoOnScanned),
                   onChange: (e) => set('mineruAutoOnScanned', e.target.checked),
                 }),
                 h('span', null, t('mineruAuto')),
+                ),
+                tip(t('cfgMineruAutoHint')),
               ),
-              h('div', { className: 'zr-cfg-hint' }, t('cfgMineruAutoHint')),
             )
             : null,
           draft.mineruMode !== 'none'
@@ -3994,19 +4444,145 @@ window.__ModuleLoader__.load({
 
         /* ---------- ④ 云端批注：可选，默认折叠 ---------- */
         fold('cloud', t('cfgCloud'), 'optional', 'cfgBadgeOptional', cloudSummary,
-          h('div', { className: 'zr-cfg-section-desc' }, t('cfgCloudHint')),
-          envField('cloudApiKeyEnv', 'cloudApiKeyPresent', t('cfgCloudKeyEnv'), 'ZOTERO_API_KEY'),
-          h('div', { className: 'zr-cfg-help' }, t('cfgCloudKeyHelp')),
+          envField({ slot: 'cloud', key: 'cloudApiKeyEnv', presentKey: 'cloudApiKeyPresent', label: t('cfgEnvName'), placeholder: 'ZOTERO_API_KEY', hint: t('cfgCloudKeyHelp') }),
           draft.cloudApiKeyPresent
             ? field(t('cfgCloudUserID'), text('cloudUserID', t('cfgCloudUserIDPlaceholder')), t('cfgCloudUserIDHint'))
             : null,
         ),
 
-        /* ---------- 高级选项：默认折叠 ---------- */
-        fold('advanced', t('cfgAdvanced'), 'default', 'cfgBadgeDefault', t('cfgAdvancedDesc'),
-          field(t('cfgDataDir'), text('dataDir'),
-            `${t('cfgDataDirHint')}${state?.config?.resolvedDataDir ? ` · ${t('cfgResolvedDataDir')}：${state.config.resolvedDataDir}` : ''}`),
-          envField('embeddingApiKeyEnv', 'embeddingApiKeyPresent', t('cfgEmbeddingKeyEnv'), 'SILICONFLOW_API_KEY', reservedExtra),
+        /* ---------- ⑤ 语义检索与索引：可选，默认折叠 ---------- */
+        fold('semantic', t('cfgSemantic'), 'optional', 'cfgBadgeOptional', semanticSummary,
+          h('div', { className: 'zr-cfg-grid3' },
+            field(t('cfgEmbeddingBaseUrl'), text('embeddingBaseUrl', SEMANTIC_DEFAULTS.embeddingBaseUrl), t('cfgEmbeddingBaseUrlHint')),
+            field(t('cfgEmbeddingModel'), text('embeddingModel', SEMANTIC_DEFAULTS.embeddingModel), t('cfgEmbeddingModelHint')),
+            h('div', { className: 'zr-cfg-field' },
+              h('label', { className: 'zr-cfg-label', htmlFor: 'zr-cfg-embedding-batch' }, t('cfgEmbeddingBatchSize'), tip(t('cfgEmbeddingBatchHint'))),
+              h('input', {
+                id: 'zr-cfg-embedding-batch',
+                className: 'zr-input zr-cfg-input',
+                type: 'number',
+                min: 1,
+                max: 256,
+                step: 1,
+                inputMode: 'numeric',
+                'aria-invalid': batchWarn ? 'true' : undefined,
+                value: draft.embeddingBatchSize ?? '',
+                onChange: (e) => set('embeddingBatchSize', e.target.value),
+              }),
+              batchWarn ? h('span', { className: 'zr-cfg-hint zr-cfg-warn', role: 'alert' }, batchHint) : null,
+            ),
+          ),
+          envField({ slot: 'embedding', key: 'embeddingApiKeyEnv', presentKey: 'embeddingApiKeyPresent', label: t('cfgEnvName'), placeholder: 'SILICONFLOW_API_KEY', hint: t('cfgEmbeddingKeyHelp') }),
+          h('div', { className: 'zr-cfg-sub' },
+            h('div', { className: 'zr-cfg-group-title' }, t('cfgSemanticIndexGroup')),
+            semanticIndexState
+              ? h('div', { className: 'zr-cfg-index-status', 'data-state': semanticIndexState.kind },
+                h('div', { className: 'zr-cfg-status-line' },
+                  h('span', { className: 'zr-cfg-index-state' }, t('cfgSemanticIndexOwn')),
+                  h('span', { className: `zr-cfg-index-value ${semanticIndexState.tone}`, role: 'status' }, semanticIndexState.title),
+                ),
+                semanticIndexInfo?.indexDir ? h('div', { className: 'zr-cfg-hint zr-cfg-index-path' }, t('cfgSemanticIndexWhere').replace('{{path}}', semanticIndexInfo.indexDir)) : null,
+                semanticIndexState.hint ? h('div', { className: 'zr-cfg-hint zr-cfg-warn' }, semanticIndexState.hint) : null,
+              )
+              : null,
+            semanticIndexInfo?.reuse
+              ? h('div', { className: 'zr-cfg-index-status', 'data-state': 'reuse' },
+                h('div', { className: 'zr-cfg-status-line' },
+                  h('span', { className: 'zr-cfg-index-state' }, t('cfgSemanticIndexReuse')),
+                  h('span', { className: 'zr-cfg-index-value' }, semanticIndexInfo.reuse.readable
+                    ? t('cfgSemanticIndexReuseOk').replace('{{items}}', String(semanticIndexInfo.reuse.items)).replace('{{passages}}', String(semanticIndexInfo.reuse.passages))
+                    : t(semanticIndexInfo.reuse.exists ? 'cfgSemanticIndexReuseUnreadable' : 'cfgSemanticIndexReuseMissing')),
+                ),
+                h('div', { className: 'zr-cfg-hint zr-cfg-index-path' }, semanticIndexInfo.reuse.path),
+                h('div', { className: 'zr-cfg-hint' }, t('cfgSemanticIndexReuseHint')),
+              )
+              : null,
+            h('div', { className: 'zr-cfg-check-line' },
+            h('label', { className: 'zr-check' },
+              h('input', {
+                type: 'checkbox',
+                checked: customIndex,
+                onChange: (e) => {
+                  const checked = Boolean(e.target.checked)
+                  setCustomIndexOpen(checked)
+                  if (!checked) set('semanticIndexDir', '')
+                },
+              }),
+              h('span', null, t('cfgIndexDirOverrideLabel')),
+            ),
+            tip(t('cfgIndexDirOverrideHint')),
+            ),
+            customIndex
+              ? field(t('cfgSemanticIndexDir'), text('semanticIndexDir', t('cfgSemanticIndexDirPlaceholder')), t('cfgSemanticIndexDirHint'))
+              : null,
+          ),
+          h('div', { className: 'zr-cfg-sub' },
+            h('div', { className: 'zr-cfg-check-line' },
+              h('label', { className: 'zr-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: Boolean(draft.semanticIndexFulltext),
+                  onChange: (e) => set('semanticIndexFulltext', e.target.checked),
+                }),
+                h('span', null, t('cfgSemanticIndexFulltext')),
+              ),
+              tip(t('cfgSemanticIndexFulltextHint')),
+            ),
+          ),
+          h('div', { className: 'zr-cfg-sub' },
+            h('div', { className: 'zr-cfg-check-line' },
+              h('label', { className: 'zr-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: Boolean(draft.semanticAutoUpdate),
+                  onChange: (e) => set('semanticAutoUpdate', e.target.checked),
+                }),
+                h('span', null, t('cfgSemanticAutoUpdate')),
+              ),
+              tip(t('cfgSemanticAutoUpdateHint')),
+            ),
+            state?.autoUpdate?.enabled ? h('div', { className: 'zr-cfg-hint', role: 'status' }, t('cfgSemanticAuto' + ({ checking: 'Checking', stopping: 'Stopping', paused: 'Paused', stopped: 'Stopped', deferred: 'Deferred', uninitialized: 'Uninitialized', incompatible: 'Incompatible', unavailable: 'Unavailable', empty: 'Empty', error: 'Error' }[state.autoUpdate.state] ?? 'Waiting'))) : null,
+          ),
+        ),
+
+        /* ---------- 插件数据目录（原高级选项，取消分栏） ---------- */
+        h('section', { className: 'zr-cfg-section', key: 'data-dir' },
+          h('div', { className: 'zr-cfg-section-head' },
+            h('span', { className: 'zr-cfg-title' }, t('cfgDataDir')),
+            badge('default', 'cfgBadgeDefault'),
+            tip(t('cfgDataDirHint')),
+          ),
+          text('dataDir', ''),
+          state?.config?.resolvedDataDir
+            ? h('div', { className: 'zr-cfg-hint' }, `${t('cfgResolvedDataDir')}：${state.config.resolvedDataDir}`)
+            : null,
+        ),
+
+        /* ---------- Zotero 工具权限（原高级选项，取消分栏） ---------- */
+        h('section', { className: 'zr-cfg-section', key: 'tool-safety' },
+          h('div', { className: 'zr-cfg-section-head' },
+            h('span', { className: 'zr-cfg-title' }, t('cfgToolSafety')),
+          ),
+          h('div', { className: 'zr-cfg-sub' },
+            h('label', { className: 'zr-check' },
+              h('input', {
+                type: 'checkbox',
+                checked: Boolean(draft.toolsAllowPermanentDelete),
+                onChange: (e) => set('toolsAllowPermanentDelete', e.target.checked),
+              }),
+              h('span', { className: draft.toolsAllowPermanentDelete ? 'zr-cfg-warn' : undefined }, t('cfgToolsAllowPermanentDelete')),
+            ),
+            h('div', { className: 'zr-cfg-hint zr-cfg-warn' }, t('cfgToolsAllowPermanentDeleteHint')),
+          ),
+          h('div', { className: 'zr-cfg-sub' },
+            h('div', { className: 'zr-cfg-check-line' },
+              h('label', { className: 'zr-check' },
+                h('input', { type: 'checkbox', checked: draft.toolDisclosure === 'on-demand', onChange: (e) => set('toolDisclosure', e.target.checked ? 'on-demand' : 'eager') }),
+                h('span', null, t('cfgToolDisclosure')),
+              ),
+              tip(t('cfgToolDisclosureHint')),
+            ),
+          ),
         ),
 
         error ? h('div', { className: 'zr-err' }, error) : null,
@@ -4068,6 +4644,7 @@ window.__ModuleLoader__.load({
         try {
           document.querySelectorAll?.('.zr-link-tip').forEach((el) => {
             el.setAttribute('data-theme', theme.resolved)
+            el.setAttribute('data-palette', 'host')
           })
         } catch { /* 没有 DOM 查询能力时不影响阅读 */ }
       }, [theme.resolved])
@@ -7722,6 +8299,7 @@ const placeBox = (el, l, t, wd, ht) => {
                 const themeRoot = hostRef.current?.closest?.('.zr-root')
                 const themeNow = themeRoot?.getAttribute?.('data-theme')
                 if (themeNow) linkTip.setAttribute('data-theme', themeNow)
+                linkTip.setAttribute('data-palette', 'host')
               } catch { /* 取不到根就沿用深色默认变量 */ }
               /**
                * **浮窗参与 0.3s 消失判定。**
@@ -12527,14 +13105,14 @@ const placeBox = (el, l, t, wd, ht) => {
        * 判定改成「有错就报」，任何路径产生的错误都能看见。
        */
       if (error) {
-        return h('div', { className: 'zr-root', 'data-theme': theme.resolved },
+        return h('div', { className: 'zr-root', 'data-theme': theme.resolved, 'data-palette': 'host' },
           h('div', { className: 'zr-bar' },
             h('button', { className: 'zr-btn', onClick: onBack }, '←'),
             h('span', { className: 'zr-title' }, t('loadFailed'))),
           h('div', { className: 'zr-err' }, error))
       }
 
-      return h('div', { className: 'zr-root', 'data-theme': theme.resolved },
+      return h('div', { className: 'zr-root', 'data-theme': theme.resolved, 'data-palette': 'host' },
         bare
           ? null
           : h('div', { className: 'zr-bar' },
@@ -13140,6 +13718,7 @@ const placeBox = (el, l, t, wd, ht) => {
       return h('div', {
         className: 'zr-root',
         'data-theme': theme.resolved,
+        'data-palette': 'host',
         // 记下这一栏的实际宽度：同栏里 PaperView 若还没显示（display:none 时 clientWidth 为 0），
         // 就用这个值算「按宽适配」，否则第一次显示出来会是横向溢出的。
         ref: (el) => { if (el && el.clientWidth) paneWidthHint = el.clientWidth },
@@ -13709,12 +14288,21 @@ const placeBox = (el, l, t, wd, ht) => {
      * 表单本身仍是 `PluginConfigPage`（读写逻辑一字未改），这里只补上
      * 「这是一个整页、不是组合包详情页里的窄区域」所需的标题与边距。
      */
-    function ConfigPanelPage({ t, view }) {
+    function ConfigPanelPage({ t, view, onReturn }) {
       // 整页独立挂载，不经过 Reader，样式必须在这一层注入；
       // 且必须在任何提前 return 之前，故不放进内层 PluginConfigPage（它在 draft 为空时会先返回 loading）。
       useStyle()
-      return h('div', { className: 'zr-panel-page' },
+      const theme = useReaderTheme()
+      return h('div', { className: 'zr-panel-page', 'data-theme': theme.hostResolved, 'data-palette': 'host' },
         h('div', { className: 'zr-panel-head' },
+          onReturn ? h('button', {
+            type: 'button',
+            className: 'zr-panel-back',
+            title: t('returnToSessionTitle'),
+            onClick: onReturn,
+          },
+          h('span', { className: 'zr-panel-back-arrow', 'aria-hidden': 'true' }, '‹'),
+          h('span', null, t('returnToSession'))) : null,
           h('h1', { className: 'zr-panel-title' }, t('configTitle')),
           h('div', { className: 'zr-panel-sub' }, t('configSubtitle')),
         ),
@@ -13744,7 +14332,13 @@ const placeBox = (el, l, t, wd, ht) => {
           key: PANEL_ID,
           locale: NS,
           inject: () => ({ t }),
-        }, (props) => h(ConfigPanelPage, props)))
+        }, (props) => h(ConfigPanelPage, {
+          ...props,
+          onReturn: () => {
+            const layout = typeof ctx.get === 'function' ? ctx.get('layout') : undefined
+            if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(null)
+          },
+        })))
 
         ctx.effect(() => ctx.slots.register({
           name: 'sidebar.panellist',
@@ -13846,4 +14440,3 @@ const placeBox = (el, l, t, wd, ht) => {
     }
   },
 })
-

@@ -22,7 +22,7 @@ const pageWord = (approx) => (approx ? '约第 N 页' : '第 N 页')
 /** 搜库。 */
 export function searchTool(getLibrary, hooks = {}) {
   return defineTool({
-    name: 'search_zotero_library',
+    name: 'zotero_search_items',
     /**
      * 本机工具但**不绑定**目标机器：它自己知道要读哪台机器（本机 Zotero 库），
      * 参数里也没有 host。不声明的话缺省值是「仅本地主机可用」，
@@ -30,7 +30,7 @@ export function searchTool(getLibrary, hooks = {}) {
      */
     host: 'independent',
     description:
-      '搜索本机 Zotero 文献库里的论文，返回带 itemKey 的条目。'
+      '在「本次搜索」记录层面搜索本机 Zotero 文献库里的论文（标题/摘要/作者/期刊/专题关键词），返回带 itemKey 的条目。'
       + '用户让你找文献、问「我库里有没有 X」「有哪些讲 Y 的论文」时用它。'
       + '数据来自 Zotero 本地库本身（不是联网搜索），因此只返回用户真正收藏的文献。'
       + `引用结果时把 key 写成 zotero://<itemKey>，用户点一下就能在右侧栏读原文。${ITEM_KEY_DOC}`,
@@ -120,7 +120,7 @@ export function searchTool(getLibrary, hooks = {}) {
 /** 读正文（按页 / 按关键词 / 从开头读）。 */
 export function readTool({ findItem, documentOf }) {
   return defineTool({
-    name: 'read_zotero_paper',
+    name: 'zotero_get_fulltext',
     /** 读本机 Zotero 附件里的 PDF；「不绑定目标机器」的理由同 search_zotero_library。 */
     host: 'independent',
     description:
@@ -234,7 +234,7 @@ export function readTool({ findItem, documentOf }) {
 /** 带页码依据的问答（检索 + 给模型指令，回答仍由主会话模型生成）。 */
 export function askTool({ findItem, documentOf }) {
   return defineTool({
-    name: 'ask_zotero_paper',
+    name: 'zotero_ask_paper',
     /** 检索本机 PDF 文本；「不绑定目标机器」的理由同 search_zotero_library。 */
     host: 'independent',
     description:
@@ -279,7 +279,7 @@ export function askTool({ findItem, documentOf }) {
         ...(doc.approxPages ? { pageNumbersApproximate: true } : {}),
         passages: hits.map((h) => ({ page: h.page, text: h.text.slice(0, 1800) })),
         instruction: hits.length === 0
-          ? '没有检索到相关段落。改用 read_zotero_paper 的 query 换关键词，或先看大纲判断这篇是否真的涉及该问题。'
+          ? '没有检索到相关段落。改用 zotero_get_fulltext 的 query 换关键词，或先看大纲判断这篇是否真的涉及该问题。'
           : `基于这些片段回答，每处结论后标注页码（${pageWord(doc.approxPages)}）。`
             + '片段不足以回答时明确说明，不要补外部知识。',
       }

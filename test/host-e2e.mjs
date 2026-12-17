@@ -87,7 +87,7 @@ const check = (name, ok, detail = '') => {
 apply(makeCtx(), { zoteroDataDir: '', mineruMode: 'none' })
 
 // 1) 注册面
-check('三个工具已注册', registered.tools.length === 3, registered.tools.map((t) => t.name).join(', '))
+check('核心工具与迁移工具均已注册', registered.tools.length >= 27 && ['zotero_search_items', 'zotero_get_fulltext', 'zotero_ask_paper'].every((n) => registered.tools.some((t) => t.name === n)), registered.tools.map((t) => t.name).join(', '))
 check('每个工具都有 output.schema', registered.tools.every((t) => t.output?.schema), '')
 check('每个工具都有 render', registered.tools.every((t) => typeof t.output?.render === 'function'), '')
 check('parameters 是 object schema', registered.tools.every((t) => t.parameters?.type === 'object' && t.parameters.properties), '')
@@ -163,26 +163,26 @@ const sel = await callHandler('/zotero-reader/selection', {
 check('POST /selection → 返回译文', sel.statusCode === 200 && Boolean(sel.json?.text), `text=${JSON.stringify(sel.json?.text)}`)
 
 // 10) 工具实际执行
-const searchTool = registered.tools.find((t) => t.name === 'search_zotero_library')
+const searchTool = registered.tools.find((t) => t.name === 'zotero_search_items')
 const searchOut = await searchTool.execute({ query: 'efficient coding', limit: 3 })
-check('search_zotero_library 能搜到结果', (searchOut.items?.length ?? 0) > 0, `total=${searchOut.total}`)
+check('zotero_search_items 能搜到结果', (searchOut.items?.length ?? 0) > 0, `total=${searchOut.total}`)
 
-const readTool = registered.tools.find((t) => t.name === 'read_zotero_paper')
+const readTool = registered.tools.find((t) => t.name === 'zotero_get_fulltext')
 const readOut = await readTool.execute({ itemKey: key, query: 'efficient coding' })
-check('read_zotero_paper 返回带页码片段', (readOut.matches?.length ?? 0) > 0,
+check('zotero_get_fulltext 返回带页码片段', (readOut.matches?.length ?? 0) > 0,
   `matches=${readOut.matches?.length} firstPage=${readOut.matches?.[0]?.page}`)
 
-const askTool = registered.tools.find((t) => t.name === 'ask_zotero_paper')
+const askTool = registered.tools.find((t) => t.name === 'zotero_ask_paper')
 const askOut = await askTool.execute({ itemKey: key, question: 'What is efficient coding?' })
-check('ask_zotero_paper 返回片段与指令', (askOut.passages?.length ?? 0) > 0 && Boolean(askOut.instruction),
+check('zotero_ask_paper 返回片段与指令', (askOut.passages?.length ?? 0) > 0 && Boolean(askOut.instruction),
   `passages=${askOut.passages?.length}`)
 
-// 11) render 不炸
-for (const tool of registered.tools) {
+// 11) 核心三个工具 render 不炸（其余工具由各自专项离线测试覆盖）
+for (const tool of registered.tools.filter((t) => ['zotero_search_items', 'zotero_get_fulltext', 'zotero_ask_paper'].includes(t.name))) {
   try {
     const out = await tool.execute(
-      tool.name === 'search_zotero_library' ? { query: 'cognition', limit: 2 }
-        : tool.name === 'read_zotero_paper' ? { itemKey: key, page: 1 }
+      tool.name === 'zotero_search_items' ? { query: 'cognition', limit: 2 }
+        : tool.name === 'zotero_get_fulltext' ? { itemKey: key, page_range: '1' }
           : { itemKey: key, question: 'method' },
     )
     const blocks = tool.output.render({}, out)

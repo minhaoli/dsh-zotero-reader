@@ -46,8 +46,8 @@ check('图标是接收 owner.size 的组件',
 check('组合包页不再注册配置表单',
   !/name: 'plugins\.bundle\.config'/.test(src))
 
-check('配置页仍挂在整页外框里（表单本身未改）',
-  src.includes("h('div', { className: 'zr-panel-page' }")
+check('配置页仍挂在带宿主主题的整页外框里',
+  src.includes("h('div', { className: 'zr-panel-page', 'data-theme': theme.hostResolved, 'data-palette': 'host' }")
   && src.includes('h(PluginConfigPage, { t, view })'))
 
 check('中英文 nav / configTitle 齐全',
