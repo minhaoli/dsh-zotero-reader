@@ -27,7 +27,7 @@ import { loadLibrary, loadAnnotations, loadOneItem, isLocalDataUnavailable } fro
 import { extractText, searchChunks, outlineOf } from './host/pdf.js'
 import { translateSelection, pickSelection } from './host/translate.js'
 import { parseWithMineru, sectionsFromMarkdown } from './host/mineru.js'
-import { searchTool, readTool, askTool } from './host/tools.js'
+import { askTool } from './host/tools.js'
 import {
   readAnnotations, createAnnotation, deleteAnnotation, updateAnnotation,
   probeLocalApi, HIGHLIGHT_COLORS, setApiKeyStore,
@@ -39,14 +39,25 @@ import {
 import {
   localChannelAbsent, writeAnnotationViaCloud, readAnnotationsViaCloud,
   updateAnnotationViaCloud, deleteAnnotationViaCloud,
-  cloudWriteCapability, cloudFailureResponse, errorText,
+  cloudWriteCapability, cloudFailureResponse, errorText, resolveCloudIdentity,
 } from './host/annotations-fallback.js'
 import {
   probeCloudKey, listCloudItems, getCloudItem, getCloudFile,
-  listCloudAnnotations, createCloudAnnotation,
+  listCloudAnnotations, createCloudAnnotation, cloudRequest,
   toErrorPayload, ERROR_CODES, CloudApiError,
 } from './host/zotero-cloud.js'
 import { searchFulltext, enrichWithPages } from './host/fulltext.js'
+import { createReadTools } from './host/tools-zotero.js'
+import { createFulltextTools } from './host/tools-fulltext.js'
+import { createAnnotateTools } from './host/tools-annotate.js'
+import { createCloudWriteTools } from './host/tools-cloud-write.js'
+import { createFormatTools } from './host/tools-format.js'
+import { createSemanticTools } from './host/tools-semantic.js'
+import { createAutoUpdater } from './host/semantic-auto.js'
+import { inspectOwnIndex, validateZoteusMeta, resolveIndexDir, openReadonlyZoteusIndex } from './host/semantic.js'
+import { createExternalTools } from './host/tools-external.js'
+import { createOnDemandRuntime } from './host/tools-disclosure.js'
+import { inspectEnvFile, normalizeEnvWrites, prepareEnvWrites, commitEnvWrite, resolveEnvFilePath, EnvStoreError } from './host/env-store.js'
 
 export const name = 'dsh-zotero-reader'
 export const inject = ['tools']
@@ -269,7 +280,6 @@ function applyInner(ctx, config = {}) {
       + '并在插件页把 mineruTokenEnv / cloudApiKeyEnv 指向变量名；随后删除配置里的明文字段。',
     )
   }
-
   /**
    * 把「插件页表单的 patch」并进当前生效设置，交给宿主 configEditor 写回。
    *
@@ -282,9 +292,11 @@ function applyInner(ctx, config = {}) {
     if (!editor || typeof editor.edit !== 'function') {
       throw new Error('当前 Host 没有提供 configEditor，无法写回插件配置')
     }
-    const ownId = ctx.fiber?.entry?.options?.id
-    const findTarget = () => editor.entries().find((row) => row.options.id === ownId)
-      ?? editor.entries().find((row) => row.options.name === 'dsh-zotero-reader')
+    const findTarget = () => {
+      const ownId = ctx.fiber?.entry?.options?.id
+      return editor.entries().find((row) => ownId && row.options.id === ownId)
+        ?? editor.entries().find((row) => row.options.name === 'dsh-zotero-reader')
+    }
     const target = findTarget()
     if (!target) {
       throw new Error('configEditor 里找不到本插件的可编辑条目（dsh-zotero-reader）')
@@ -318,6 +330,59 @@ function applyInner(ctx, config = {}) {
       if (fs.existsSync(settingsFile)) fs.renameSync(settingsFile, `${settingsFile}.migrated-${Date.now()}`)
     } catch { /* 改名失败不影响配置已保存 */ }
     return normalizeConfig(nextConfig)
+  }
+
+  /**
+   * 可视化录入 API key：只把值写进 ~/.dsh/.env；配置里仍只有变量名。
+   * 先在内存中完整校验配置 patch 与 .env 计划，再依次写配置与 .env；
+   * .env 写入失败时恢复写配置前的 profile 配置快照，避免半成功状态。
+   */
+  async function saveConfigWithEnvKeys(body) {
+    const patch = buildConfigPatch(body)
+    const writes = normalizeEnvWrites(body.envKeyWrites)
+    const filePath = resolveEnvFilePath(process.env)
+    const allowedNames = new Set([
+      patch.mineruTokenEnv ?? settings.mineruTokenEnv,
+      patch.cloudApiKeyEnv ?? settings.cloudApiKeyEnv,
+      patch.embeddingApiKeyEnv ?? settings.embeddingApiKeyEnv,
+    ].filter(Boolean))
+    const plan = prepareEnvWrites(filePath, writes, { processEnv: process.env, allowedNames })
+    // 记录写配置前的原始值，供 .env 写入失败时回滚。
+    const editor = ctx.get('configEditor')
+    const beforeRaw = (() => {
+      try {
+        const ownId = ctx.fiber?.entry?.options?.id
+        const row = editor?.entries?.().find((r) => ownId && r.options.id === ownId)
+          ?? editor?.entries?.().find((r) => r.options.name === 'dsh-zotero-reader')
+        const original = row?.options?.config
+        return original && typeof original === 'object' ? structuredClone(original) : null
+      } catch { return null }
+    })()
+    // 先写配置（宿主会校验完整 schema，失败不会落盘），再写 .env；避免配置文件失败后还留下无法回滚的新密钥。
+    const next = await writeConfig(patch)
+    if (!plan || plan.changed.length === 0) return { next, envResult: null }
+    let envResult
+    try {
+      const commitEnv = typeof config.__commitEnvWrite === 'function' ? config.__commitEnvWrite : commitEnvWrite
+      envResult = commitEnv(plan)
+    } catch (error) {
+      // .env 写入失败时恢复刚才的 profile 配置（若恢复也失败，原错误仍向上报告）。
+      try {
+        if (beforeRaw !== null && typeof editor?.edit === 'function') {
+          const ownId = ctx.fiber?.entry?.options?.id
+          const row = editor.entries().find((r) => ownId && r.options.id === ownId)
+            ?? editor.entries().find((r) => r.options.name === 'dsh-zotero-reader')
+          if (row) await editor.edit(row, () => structuredClone(beforeRaw))
+        }
+      } catch { /* ignore rollback failure */ }
+      throw error
+    }
+    // 配置与 .env 都成功：同步本进程的值，使保存后的状态接口与写入结果一致；界面提示重启确保全部功能读到新值。
+    for (const name of plan.saved) {
+      const write = writes.find((w) => w.name === name)
+      if (write) process.env[name] = write.value
+    }
+    return { next, envResult }
   }
 
   /* ------------------------------------------------------------ 库与文档 */
@@ -440,41 +505,34 @@ function applyInner(ctx, config = {}) {
 
   /* ---------------------------------------------------------------- 工具 */
 
-  ctx.tools.register(searchTool(() => library(true), {
-    /**
-     * 记下这次搜索命中的文章，供右侧栏「本次搜索」tab 使用。
-     *
-     * 会话身份取自 `exec.agent.id`（形如 `session-<uuid>`），见 host/tools.js 里的说明。
-     * 记录落盘到 `~/.dsh-zotero-reader/searched.json`，这样重启 DSH 后清单还在 ——
-     * 用户是把它当「我搜过的文献」用的，跨重启保留才有价值。
-     *
-     * 用「读-改-写」整份文件而不是追加日志：条目量小（几十个 key），
-     * 整份覆盖最不容易出现半行损坏。
-     */
-    onHits(sessionId, keys) {
-      const id = normalizeSessionId(sessionId)
-      /**
-       * 诊断：把「拿到的原始 sessionId / 归一化后的 key / 这批 hits 数」记进客户端日志。
-       *
-       * 为什么需要它：写入是静默的，一旦 key 算错，表现是右栏「本次搜索」永远空白，
-       * 而磁盘上确实有数据 —— 光看两边都「正常」，无法判断断在写入还是读取。
-       * 有了这条，就能把它和前端 `searched:query` 的 sid 直接对照。
-       */
-      reportHostDiag({ event: 'host:onHits', rawSessionId: String(sessionId ?? ''), key: id, hits: keys.length })
-      if (!id || keys.length === 0) return
-      const list = searched.get(id) ?? []
-      const atMap = searchedAt.get(id) ?? new Map()
-      const now = Date.now()
-      for (const key of keys) {
-        if (!list.includes(key)) list.push(key)
-        // 搜索时间：命中即记为本次时间（重新搜到会刷新）；同一批命中共用 now。
-        atMap.set(key, now)
-      }
-      searched.set(id, list)
-      searchedAt.set(id, atMap)
-      persistSearched()
-    },
-  }))
+  /**
+   * 记下这次搜索命中的文章，供右侧栏「本次搜索」tab 使用。
+   *
+   * 会话身份取自 `exec.agent.id`（形如 `session-<uuid>`），见 host/tools.js 里的说明。
+   * 记录落盘到 `~/.dsh-zotero-reader/searched.json`，这样重启 DSH 后清单还在 ——
+   * 用户是把它当「我搜过的文献」用的，跨重启保留才有价值。
+   *
+   * 用「读-改-写」整份文件而不是追加日志：条目量小（几十个 key），
+   * 整份覆盖最不容易出现半行损坏。
+   */
+  function recordHits(sessionId, keys) {
+    const id = normalizeSessionId(sessionId)
+    reportHostDiag({ event: 'host:onHits', rawSessionId: String(sessionId ?? ''), key: id, hits: keys.length })
+    if (!id || keys.length === 0) return
+    const list = searched.get(id) ?? []
+    const atMap = searchedAt.get(id) ?? new Map()
+    const now = Date.now()
+    for (const key of keys) {
+      if (!list.includes(key)) list.push(key)
+      // 搜索时间：命中即记为本次时间（重新搜到会刷新）；同一批命中共用 now。
+      atMap.set(key, now)
+    }
+    searched.set(id, list)
+    searchedAt.set(id, atMap)
+    persistSearched()
+  }
+  /** 迁移来的本地只读工具（zotero_search_items 接管旧 search_zotero_library；zotero_whoami / zotero_get_item / ...），统一 zotero_* 命名。 */
+  const readTools = createReadTools({ settings, cacheDir, hooks: { onHits: recordHits, cloud: { request: cloudRequest, identity: () => resolveCloudIdentity(settings, config.__fetchImpl ? { fetchImpl: config.__fetchImpl } : {}) } } })
 
   /**
    * 把 searched 落盘。写失败不该影响搜索本身（工具已经返回结果了），
@@ -498,8 +556,51 @@ function applyInner(ctx, config = {}) {
       console.warn('[dsh-zotero-reader] 保存搜索记录失败:', error?.message ?? error)
     }
   }
-  ctx.tools.register(readTool({ findItem, documentOf }))
-  ctx.tools.register(askTool({ findItem, documentOf }))
+  /** 第 2 层：全文缓存 / get_fulltext / pdf_images。 */
+  const fulltextTools = createFulltextTools({ settings, cacheDir, findItem, documentOf })
+  /** 第 3 层（本地优先）：zotero_annotate，复用现有手动批注的本地写入与云端回退。 */
+  const annotateTools = createAnnotateTools({ settings, cacheDir, fetchImpl: config.__fetchImpl })
+  /** 第 3 层（云端元数据）：create/update/trash/delete/merge、专题与标签、标签审计、附件只读。 */
+  const cloudWriteTools = createCloudWriteTools({ settings, cacheDir, fetchImpl: config.__fetchImpl })
+  /** 导出 / 引用格式 / 证据表工具（本地只读）。 */
+  const formatTools = createFormatTools({ settings, cacheDir })
+  /** 语义检索 / 索引与外部学术服务（语义索引写入插件 dataDir，不写真实 Zotero 库）。 */
+  let autoUpdater = null
+  const semanticTools = createSemanticTools({ settings, cacheDir, dataDir, fetchImpl: config.__fetchImpl, autoStatus: () => autoUpdater?.status() })
+  const externalTools = createExternalTools({ settings, cacheDir, fetchImpl: config.__fetchImpl })
+  const ask = askTool({ findItem, documentOf })
+  const allTools = [...readTools, ...fulltextTools, ...annotateTools, ...cloudWriteTools, ...formatTools, ...semanticTools, ...externalTools, ask]
+  let disclosureRuntime = null
+  if (settings.toolDisclosure === 'on-demand') {
+    let rt
+    try {
+      rt = createOnDemandRuntime({ tools: allTools, ctx })
+      const dispose = rt.register()
+      if (rt.loaded !== true) throw new Error('宿主未激活加载器')
+      if (ctx.on && ctx.effect) ctx.effect(() => dispose)
+      disclosureRuntime = rt
+    } catch (error) {
+      rt?.loader && ctx.tools.unregister?.(rt.loader)
+      for (const def of allTools) ctx.tools.register(def)
+      console.warn('[dsh-zotero-reader] 按需工具披露不可用，已退回全部直接注册：' + (error?.message ?? error))
+    }
+  } else for (const def of allTools) ctx.tools.register(def)
+  if (settings.semanticAutoUpdate && ctx.effect) {
+    // Scheduler belongs to the plugin, not to a conversation or the tool-disclosure runtime.
+    try {
+      ctx.effect(() => {
+        const updater = createAutoUpdater({
+          settings, cacheDir, dataDir, fetchImpl: config.__fetchImpl,
+          log: (error) => console.warn('[dsh-zotero-reader] 自动更新语义索引失败：', error instanceof Error ? error.message : error),
+        })
+        autoUpdater = updater
+        return updater.start()
+      })
+    } catch (error) {
+      autoUpdater = null
+      console.warn('[dsh-zotero-reader] 后台语义索引更新不可用：', error instanceof Error ? error.message : error)
+    }
+  }
 
   /* ---------------------------------------------------------------- 路由 */
 
@@ -516,6 +617,7 @@ function applyInner(ctx, config = {}) {
   const deps = {
     findItem, documentOf, library, docs, searched, searchedAt, settings, dataDir, cacheDir, ctx,
     writeConfig,
+    saveConfigWithEnvKeys,
     /**
      * 网络出口。
      *
@@ -523,6 +625,8 @@ function applyInner(ctx, config = {}) {
      * 这些逻辑都能在**不联网**的前提下验证 —— 否则测试红绿会取决于用户 VPN 状态。
      */
     fetchImpl: config.__fetchImpl,
+    disclosureRuntime,
+    autoUpdater,
     /**
      * 把 searched 落盘的能力也交给 deps。
      *
@@ -657,7 +761,17 @@ function normalizeConfig(config) {
      */
     cloudApiKeyEnv,
     cloudUserID: typeof config.cloudUserID === 'string' ? config.cloudUserID.trim() : String(config.cloudUserID ?? '').trim(),
+    toolsAllowPermanentDelete: config.toolsAllowPermanentDelete === true,
+    toolDisclosure: config.toolDisclosure === 'on-demand' ? 'on-demand' : 'eager',
     embeddingApiKeyEnv,
+    /** 语义检索：模型 / 地址 / 批大小 / 索引目录 / 是否索引正文 / 只读复用 Zoteus 索引的路径。 */
+    embeddingModel: typeof config.embeddingModel === 'string' && config.embeddingModel.trim() ? config.embeddingModel.trim() : 'BAAI/bge-m3',
+    embeddingBaseUrl: typeof config.embeddingBaseUrl === 'string' && config.embeddingBaseUrl.trim() ? config.embeddingBaseUrl.trim() : 'https://api.siliconflow.cn/v1',
+    embeddingBatchSize: Number.isFinite(Number(config.embeddingBatchSize)) && Number(config.embeddingBatchSize) > 0 ? Math.trunc(Number(config.embeddingBatchSize)) : 32,
+    semanticIndexDir: typeof config.semanticIndexDir === 'string' ? config.semanticIndexDir.trim() : '',
+    semanticIndexFulltext: config.semanticIndexFulltext === true,
+    semanticIndexPath: typeof config.semanticIndexPath === 'string' ? config.semanticIndexPath.trim() : '',
+    semanticAutoUpdate: config.semanticAutoUpdate === true,
     /**
      * 解析后的 secret：**仅供内部调用**（MinerU 请求、云端 API、embedding）。
      * 绝不写回配置、绝不出现在 HTTP 响应里；状态接口只回 Present/Length。
@@ -775,9 +889,18 @@ function publicSettingsView(settings, resolvedDataDir) {
     cloudApiKeyPresent: Boolean(settings.cloudApiKey),
     cloudApiKeyLength: settings.cloudApiKey.length,
     cloudUserID: settings.cloudUserID,
+    toolsAllowPermanentDelete: settings.toolsAllowPermanentDelete,
+    toolDisclosure: settings.toolDisclosure,
     embeddingApiKeyEnv: settings.embeddingApiKeyEnv,
     embeddingApiKeyPresent: Boolean(settings.embeddingApiKey),
     embeddingApiKeyLength: settings.embeddingApiKey.length,
+    embeddingModel: settings.embeddingModel,
+    embeddingBaseUrl: settings.embeddingBaseUrl,
+    embeddingBatchSize: settings.embeddingBatchSize,
+    semanticIndexDir: settings.semanticIndexDir,
+    semanticIndexFulltext: settings.semanticIndexFulltext,
+    semanticIndexPath: settings.semanticIndexPath,
+    semanticAutoUpdate: settings.semanticAutoUpdate,
     features: settings.features,
     translateEfforts: settings.translateEfforts,
     resolvedDataDir,
@@ -814,6 +937,57 @@ async function localKeyStatus(dataDir) {
   }
 }
 
+/**
+ * 设置页的索引状态快照（只读）：区分「本插件的自建索引」与「配置了只读复用的旧 Zoteus 索引」。
+ * 自建索引固定在 semanticIndexDir/index.sqlite；旧 Zoteus 索引即使放在同一目录、文件名不同，
+ * 也不等于自建索引已建成。这里只读取文件头/计数，不构建、不修改任何文件。
+ */
+function inspectSemanticIndex(settings, resolvedDataDir) {
+  const indexDir = resolveIndexDir(settings, resolvedDataDir)
+  const own = inspectOwnIndex(indexDir)
+  const out = {
+    indexDir,
+    ownExists: Boolean(own.exists),
+    ownFormat: Boolean(own.ownFormat),
+    indexedPassages: Number(own.indexedPassages ?? 0),
+    fulltextPassages: Number(own.fulltextPassages ?? 0),
+    corrupt: Boolean(own.corrupt),
+    passages: Number(own.passages ?? 0),
+    items: Number(own.items ?? 0),
+    embedderId: own.embedderId ?? '',
+    dim: Number(own.dim ?? 0),
+    fulltext: Boolean(own.fulltext),
+    lastBuiltAt: own.lastBuiltAt ?? '',
+    compatible: null,
+    reuse: null,
+  }
+  if (out.ownExists && out.ownFormat && out.indexedPassages > 0) {
+    out.compatible = validateZoteusMeta({ embedderId: out.embedderId, dim: out.dim || undefined }, settings.embeddingModel, { baseUrl: settings.embeddingBaseUrl }).compatible
+  }
+  const reusePath = String(settings.semanticIndexPath ?? '').trim()
+  if (reusePath) {
+    const reuse = { path: reusePath, exists: false, readable: false, items: 0, passages: 0, embedderId: '', dim: 0, compatible: null }
+    let handle = null
+    try {
+      handle = openReadonlyZoteusIndex(reusePath)
+      reuse.exists = true
+      reuse.readable = true
+      reuse.items = handle.countItems()
+      reuse.passages = handle.countPassages()
+      try { reuse.fulltextPassages = Number(handle.db.prepare("SELECT COUNT(*) AS c FROM passages WHERE source = 'fulltext'").get()?.c ?? 0) } catch { reuse.fulltextPassages = 0 }
+      reuse.embedderId = handle.embedderId ?? ''
+      reuse.dim = Number(handle.dim ?? 0)
+      reuse.compatible = validateZoteusMeta(handle.meta, settings.embeddingModel, { baseUrl: settings.embeddingBaseUrl, zoteusLegacy: true }).compatible
+    } catch {
+      reuse.exists = fs.existsSync(reusePath)
+    } finally {
+      try { handle?.close?.() } catch { /* ignore */ }
+    }
+    out.reuse = reuse
+  }
+  return out
+}
+
 function buildConfigPatch(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new Error('请求体必须是对象')
@@ -822,10 +996,32 @@ function buildConfigPatch(body) {
   for (const key of [
     'zoteroDataDir', 'dataDir', 'mineruLocalUrl', 'cloudUserID',
     'mineruTokenEnv', 'cloudApiKeyEnv', 'embeddingApiKeyEnv',
+    'embeddingModel', 'embeddingBaseUrl', 'semanticIndexDir', 'semanticIndexPath',
   ]) {
     if (body[key] === undefined) continue
     if (typeof body[key] !== 'string') throw new Error(`${key} 必须是字符串`)
     patch[key] = body[key].trim()
+  }
+  if (body.embeddingBatchSize !== undefined) {
+    const n = Number(body.embeddingBatchSize)
+    if (!Number.isFinite(n) || n < 1 || n > 256) throw new Error('embeddingBatchSize 必须是 1–256 的数字')
+    patch.embeddingBatchSize = Math.trunc(n)
+  }
+  if (body.semanticIndexFulltext !== undefined) {
+    if (typeof body.semanticIndexFulltext !== 'boolean') throw new Error('semanticIndexFulltext 必须是布尔值')
+    patch.semanticIndexFulltext = body.semanticIndexFulltext
+  }
+  if (body.semanticAutoUpdate !== undefined) {
+    if (typeof body.semanticAutoUpdate !== 'boolean') throw new Error('semanticAutoUpdate 必须是布尔值')
+    patch.semanticAutoUpdate = body.semanticAutoUpdate
+  }
+  if (body.toolsAllowPermanentDelete !== undefined) {
+    if (typeof body.toolsAllowPermanentDelete !== 'boolean') throw new Error('toolsAllowPermanentDelete 必须是布尔值')
+    patch.toolsAllowPermanentDelete = body.toolsAllowPermanentDelete
+  }
+  if (body.toolDisclosure !== undefined) {
+    if (body.toolDisclosure !== 'eager' && body.toolDisclosure !== 'on-demand') throw new Error('toolDisclosure 只能是 eager 或 on-demand')
+    patch.toolDisclosure = body.toolDisclosure
   }
   if (body.mineruMode !== undefined) {
     if (!['none', 'local', 'cloud'].includes(body.mineruMode)) {
@@ -1246,6 +1442,8 @@ async function handleRequest(rctx, req, res, deps) {
         items: lib.items.length,
         withPdf: lib.items.filter((x) => x.pdfPath).length,
         mineruMode: deps.settings.mineruMode,
+        toolDisclosure: deps.settings.toolDisclosure,
+        ...(deps.disclosureRuntime ? { onDemandTools: deps.disclosureRuntime.status() } : {}),
       })
       return
     }
@@ -1339,31 +1537,64 @@ async function handleRequest(rctx, req, res, deps) {
      *   POST /config → 校验 → `ctx.configEditor.edit()` → 改 profile patch → 宿主重载本插件。
      */
     if (sub === '/config' && method === 'GET') {
+      const autoStatus = deps.autoUpdater?.status() ?? { enabled: deps.settings.semanticAutoUpdate, state: deps.settings.semanticAutoUpdate ? 'unavailable' : 'disabled', running: false, nextRunAt: 0 }
+      const indexDir = resolveIndexDir(deps.settings, deps.dataDir)
+      const autoUpdate = { ...autoStatus, indexDir, ...(autoStatus.enabled ? { index: { exists: false, items: 0, passages: 0, paused: false, stale: false, lastBuiltAt: '' } } : {}) }
+      if (autoStatus.enabled) {
+        autoUpdate.index = { ...autoUpdate.index, paused: false }
+        const index = inspectOwnIndex(indexDir)
+        if (index.corrupt) autoUpdate.state = 'incompatible'
+        else if (!index.exists || !index.ownFormat || index.indexedPassages === 0) autoUpdate.state = 'uninitialized'
+        else if (!validateZoteusMeta(index, deps.settings.embeddingModel, { baseUrl: deps.settings.embeddingBaseUrl }).compatible) autoUpdate.state = 'incompatible'
+        else if (index.passages === 0) autoUpdate.state = 'empty'
+        else autoUpdate.index = { ...autoUpdate.index, exists: true, items: index.items, passages: index.passages, lastBuiltAt: index.lastBuiltAt }
+      }
+      const publicConfig = publicSettingsView(deps.settings, deps.dataDir)
+      const semanticIndex = inspectSemanticIndex(deps.settings, deps.dataDir)
+      const envFile = inspectEnvFile(resolveEnvFilePath(process.env), {
+        mineru: publicConfig.mineruTokenEnv,
+        cloud: publicConfig.cloudApiKeyEnv,
+        embedding: publicConfig.embeddingApiKeyEnv,
+      }, process.env)
       return sendJson(res, 200, {
-        config: publicSettingsView(deps.settings, deps.dataDir),
+        config: publicConfig,
+        envFile,
+        semanticIndex,
+        autoUpdate,
         localKey: await localKeyStatus(deps.dataDir),
         managedBy: 'cordis-patch',
       })
     }
 
     if (sub === '/config' && method === 'POST') {
-      let patch
+      let body
       try {
-        patch = buildConfigPatch(await readJsonBody(req))
-      } catch (error) {
-        return sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) })
-      }
-      try {
-        const next = await deps.writeConfig(patch)
+        body = await readJsonBody(req)
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('请求体必须是对象')
+        const hasEnvWrites = body.envKeyWrites !== undefined
+        const result = hasEnvWrites ? await deps.saveConfigWithEnvKeys(body) : { next: await deps.writeConfig(buildConfigPatch(body)), envResult: null }
+        const next = result.next
+        const publicConfig = publicSettingsView(next, deps.dataDir)
+        const semanticIndex = inspectSemanticIndex(next, deps.dataDir)
+        const envFile = inspectEnvFile(resolveEnvFilePath(process.env), {
+          mineru: publicConfig.mineruTokenEnv,
+          cloud: publicConfig.cloudApiKeyEnv,
+          embedding: publicConfig.embeddingApiKeyEnv,
+        }, process.env)
         return sendJson(res, 200, {
           ok: true,
-          config: publicSettingsView(next, deps.dataDir),
-          note: '已写入 profile 配置，宿主正在重载插件',
+          config: publicConfig,
+          envFile,
+          semanticIndex,
+          ...(result.envResult ? { env: { saved: result.envResult.saved, changed: result.envResult.changed, unchanged: result.envResult.unchanged, restartRequired: result.envResult.saved.length > 0 } } : {}),
+          note: '已写入 profile 配置；宿主重载插件后，新增设置才会生效。新写入的环境变量需重启 DSH 才会加载。',
         })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
-        const status = /没有提供 configEditor/.test(message) ? 501 : (/overridden/i.test(message) ? 409 : 400)
-        return sendJson(res, status, { error: message })
+        const status = error instanceof EnvStoreError
+          ? ({ ENV_EXISTS: 409, ENV_SHADOWED: 409, ENV_MALFORMED: 422, ENV_IO: 500, ENV_INVALID_NAME: 400, ENV_RESERVED_NAME: 400, ENV_INVALID_VALUE: 400, ENV_INVALID_REQUEST: 400, ENV_DUPLICATE: 400, ENV_NOT_ALLOWED: 400 }[error.code] ?? 400)
+          : (/没有提供 configEditor/.test(message) ? 501 : (/overridden/i.test(message) ? 409 : 400))
+        return sendJson(res, status, { error: message, ...(error instanceof EnvStoreError ? { code: error.code, details: error.details } : {}) })
       }
     }
 

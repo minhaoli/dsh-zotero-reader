@@ -7,7 +7,7 @@
  *   3. 只有列得出模型的 provider 才进目录；listModels 抛错/空列表 → 整个 provider 不出现
  *   4. model-info 返回推理档位与默认档位；缺参 400；解析失败 → 200 空列表 + error
  *   5. llm 服务没有这些方法时同样降级为空，不抛错
- *   6. client.js 里确实存在 datalist 与失败降级路径、档位始终可选的兜底（源码断言）
+ *   6. client.js 里存在可输入的自定义目录选择框与失败降级路径（源码断言）
  *   7. 判据与 DSH 模型选择器一致：注册 ≠ 已配置，零模型的 provider 不出现
  *
  * 全部本地：桩 llm + 临时 dataDir，不联网。
@@ -230,12 +230,13 @@ boot(makeLlm({
   check('client 拉取 /models 目录', src.includes('`${API}/models`'))
   check('client 的目录请求失败不抛页（fetch 后有 catch）',
     /fetchJson\(`\$\{API\}\/models`\)[\s\S]{0,400}?\.catch\(/.test(src))
-  check('provider 使用 datalist 可手输',
-    src.includes("list: 'zr-cfg-provider-options'") && src.includes('zr-cfg-model-options-'))
-  // 单功能的推理档位输入框已按评审移除（值不会进入模型请求）；档位尝试只在高级选项以逗号文本编辑。
-  check('设置页不再渲染单功能的 reasoningEffort 输入框',
-    !src.includes('zr-cfg-effort-options-') && !src.includes("setFeature(name, 'reasoningEffort'"))
-  check('高级选项不再提供翻译档位回退序列编辑（设置项已移除）',
+  check('provider/model 使用可手输的自定义目录选择框，不按当前输入过滤',
+    src.includes('const combo = ({ id, value, placeholder, options') && src.includes("role: 'combobox'")
+    && src.includes("role: 'listbox'") && src.includes("role: 'option'") && !src.includes('zr-cfg-provider-options'))
+  // 设置页恢复单功能思考程度：用按模型能力的 <select>，不再用原生 datalist。
+  check('设置页为指定模型渲染思考程度下拉，并保存到 reasoningEffort',
+    src.includes('zr-cfg-effort-') && src.includes("setFeature(name, 'reasoningEffort'") && !src.includes('<datalist'))
+  check('高级选项仍不提供翻译档位回退序列编辑（translateEfforts 保持内部默认）',
     !src.includes('textToEfforts') && !src.includes("t('cfgEffortsHint')"))
   const fallbackMatch = /const EFFORT_FALLBACKS = (\[[^\]]*\])/.exec(src)
   let fallback = []
@@ -247,9 +248,9 @@ boot(makeLlm({
   check('兜底档位非空且按 canonical 顺序覆盖 DSH 已知档位',
     JSON.stringify(fallback) === JSON.stringify(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']),
     JSON.stringify(fallback))
-  check('设置页不再请求 /model-info，也不再展示单功能档位兜底说明',
+  check('设置页不逐模型请求 /model-info，能力读自 /models 内联目录并展示兜底/不支持说明',
     !src.includes('`${API}/model-info')
-    && !src.includes("t('effortFallbackNote')") && !src.includes("t('effortUnsupportedNote')"))
+    && src.includes("t('cfgEffortFallback')") && src.includes("t('cfgEffortUnsupported')"))
 }
 
 const failed = results.filter((r) => !r.ok).length

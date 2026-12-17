@@ -294,6 +294,13 @@ export function resolveAttachmentPath(dataDir, attachKey, attPath) {
  * 而那个映射只在 zotero.sqlite 里。让 fulltext.js 自己再写一遍复制/打开逻辑
  * 会造成两套指纹规则，早晚不一致。这里把同一套快照能力交出去，调用方负责 close。
  */
+/** 按当前配置解析 Zotero 数据目录并打开只读快照（调用方负责 db.close()）。 */
+export async function openConfiguredSnapshot(config, cacheDir) {
+  const dataDir = await detectZoteroDataDir(config?.zoteroDataDir)
+  const db = await openZoteroSnapshot(dataDir, cacheDir)
+  return { dataDir, db }
+}
+
 export async function openZoteroSnapshot(dataDir, cacheDir) {
   const snapshot = await snapshotDatabase(dataDir, cacheDir)
   return openSqlite(snapshot, { readOnly: true })

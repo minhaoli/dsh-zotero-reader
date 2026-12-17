@@ -164,7 +164,7 @@
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.1.5`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
+等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.0`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
 
 ```json
 {
@@ -176,7 +176,7 @@ dsh plugin --profile web add dsh-zotero-reader
 
 升级到新版本：重跑同一条 `dsh plugin ...` 命令即可。也可以直接在 GitHub 上装（`add github:minhaoli/dsh-zotero-reader`），版本跟随 `main`；推荐优先用 npm 命令。
 
-> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.1.5`。
+> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.0`。
 
 ### 从本地目录开发
 
@@ -239,6 +239,21 @@ node test/host-e2e.mjs         # 主机侧端到端（需要本机有 Zotero 库
 ```
 
 `test/host-e2e.mjs` 走真实代码路径：用最小 proxy ctx 跑 `apply()`，抓到 `webServer.register` 的 handler 再用假 req/res 调用。
+
+### npm 发布后自动同步 GitHub Release
+
+[GitHub Actions 工作流](.github/workflows/sync-npm-releases.yml) 每小时检查一次 npm registry，也可在 Actions 页手动运行。仓库的 **Settings → Actions → General → Workflow permissions** 需选择 **Read and write permissions**，并确认工作流允许 `contents: write`；使用 Actions 自带的临时 `GITHUB_TOKEN`，无需配置 npm token 或 PAT。工作流不执行 `npm publish`，也不重新发布撤回的版本。
+
+同步 npm 上每个已发布的稳定版本，不只取最新版。tag 指向该版本 npm 元数据中的 `gitHead`，Release 标题为版本号，正文取该提交的变更记录，附 npm 版本链接。缺 `gitHead` 或完整 git 历史中找不到对应提交时，拒绝该版本。
+
+已有同名 tag 指向正确提交但缺 Release 时，只补 Release，不修改 tag 或既有 Release。指向其他提交则拒绝；草稿不自动覆盖。重复运行会跳过已完成项，中断后可补齐缺失的 Release。预发布版本和已撤回版本不同步；不靠猜测历史补发。
+
+需要手动运行时可指定某个版本（例如 `0.1.4`），也可勾选 `dry_run` 只预览。日常发布流程：更新版本号与变更记录 → `npm publish` → 等定时检查或手动运行同步。第一轮同步前的本地预览（只读）：
+
+```bash
+node scripts/sync-npm-releases.mjs --dry-run
+node test/check-npm-release-sync.mjs  # 离线测试，不操作真实仓库
+```
 
 ## 已知限制
 

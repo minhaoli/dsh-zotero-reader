@@ -23,7 +23,7 @@ This plugin lets the assistant read PDFs straight out of your Zotero library, ke
 
 | Feature | Notes |
 |---|---|
-| Library tools | `search_zotero_library` / `read_zotero_paper` / `ask_zotero_paper` for the model |
+| Library tools (31) | Unified `zotero_*` tools for local search/fulltext, semantic search, annotations/cloud metadata, export/citation and scholarly lookup; see “Library tools” |
 | Sidebar reader | pdf.js rendering with zoom, page jump, continuous scroll |
 | Library browsing | Grouped along your Zotero collection tree; searchable, sortable and refreshable; plus the "Opened PDFs" and "Found here" views |
 | Page-accurate Q&A | Passages come from the text layer, so page numbers are real; page references in answers are clickable |
@@ -106,7 +106,7 @@ The annotated copy numbers every button from 1 to 16, left to right. (The number
 | 13 | Outline (`☰`) | Opens or closes the outline panel. Its entries are the PDF's outline: bookmarks, or sections detected from font size in the text layer. Each entry carries a page number; click it to jump to that section. The panel stays put while the document scrolls, and closes only via its own ×. The button is not shown when the PDF has no outline entries. |
 | 14 | Annotations (`✎ N`) | The annotation entry for the current paper: click to open or close the annotations panel. N next to the icon is the number of annotations this paper has in Zotero (with none it shows only `✎`, no number). The panel lists existing annotations with page, text excerpt and comment; click an entry to jump to its page. This is the only annotations-panel entry on the toolbar. |
 | 15 | Find in document (`🔍`) | Opens or closes the find bar for the current PDF; `Ctrl+F` (`Cmd+F` on Mac) does the same. Type a keyword to search and highlight matches across the pages: `Enter` or `∨` goes to the next match, `Shift+Enter` or `∧` to the previous one, and `F3` / `Shift+F3` also move between matches; `Esc` or `×` closes the bar. The checkboxes are "Highlight all" (on by default), "Match case", and "Whole word". The counter reads "n of m"; no hits explicitly shows "0/0 · No matches", and long documents show scan progress. The button is disabled until the PDF has finished loading. |
-| 16 | Theme | The button shows both the icon and name of the current theme (e.g. `☀ Light`, `☾ Dark`). Each click cycles **Light `☀` → Dark `☾` → Warm `☕` → System `🖥`**; the default is Dark. The choice is saved on this machine and persists next time. |
+| 16 | Theme | The button shows the icon and name of the current PDF reading tone. Each click cycles **Match app `◐` → Light `☀` → Dark `☾` → Warm `☕` → System `🖥`**; the default matches the app's light/dark mode. It only tints PDF pages and previews; the toolbar always follows the host's current theme. The choice is saved on this machine and persists next time. |
 
 **Back `←` on the title bar (not in the numbered picture)**
 
@@ -164,7 +164,7 @@ The plugin is published on npm as `dsh-zotero-reader`. Install it with DSH's own
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.1.5`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
+The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.2.0`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
 
 ```json
 {
@@ -199,20 +199,38 @@ With a link install you must install dependencies yourself once: `npm i`.
 
 The settings page is the full page opened from "Zotero 伴读" in the left sidebar (not the bundle detail page). Saving writes to the current profile's `cordis.patch.yml`, and the host reloads the plugin so the change takes effect.
 
-API keys are stored as **environment variable names**; the values live in `~/.dsh/.env` (loaded when DSH starts). For example, put `MINERU_API_TOKEN=your-token` in `.env` and point `mineruTokenEnv` at it. Restart DSH after editing `.env`.
+The “‹ Back to chat” button at the top left returns to the current conversation without switching sessions. The form keeps common fields and status visible while explanations move into `?` help icons (hover or keyboard focus); validation errors remain inline. When the app is in light mode, the settings page and right-sidebar toolbar, lists and panels follow the host's light tokens; dark mode works the same way. Only the PDF reading surface uses its own paper tone. The “Use a specific model” dropdown lists every available model for the chosen provider without filtering by text already entered; the provider list is also unfiltered and custom values can still be typed.
+
+Configuration and the profile's `cordis.patch.yml` store only **environment variable names**; values live in `~/.dsh/.env` (loaded when DSH starts). The three credential sections for MinerU, Zotero cloud and semantic search use a two-column entry: variable name on the left, key value on the right. The right field is a password box that never shows the saved value; saving writes the value to `~/.dsh/.env` and clears the box. An existing variable is never overwritten unless you explicitly confirm replacement. Only the target line changes; comments and other variables are preserved. Restart DSH after saving to make sure every feature reads the new value.
+
+Credential rules:
+
+- Names may contain letters, digits and underscores only. Bootstrap names such as `DSH_*`, `PATH` or proxy settings cannot be written.
+- If the process already receives the variable from the system or project environment, `~/.dsh/.env` cannot override it; the settings page asks you to change the source or pick another name.
+- The settings page returns only status flags (found / written to file / restart pending), never values. Keys never enter profile YAML, logs or error text.
+- Manual editing still works: put `MINERU_API_TOKEN=your-token` in `.env` and point `mineruTokenEnv` at it.
 
 | Key | Default | Required? | Meaning |
 |---|---|---|---|
 | `zoteroDataDir` | auto-detected | usually not; only if auto-detection fails | Zotero data directory (contains `zotero.sqlite`) |
-| `dataDir` | empty (uses `~/.dsh-zotero-reader`) | optional | Cache, search history and annotation-authorization directory |
+| `dataDir` | empty (uses `~/.dsh-zotero-reader`) | optional | Plugin storage root for parsed PDF caches, search history, annotation authorization and the default semantic index; usually leave empty, changing it does not migrate existing data |
 | `mineruMode` | `none` | optional | Scanned-PDF / garbled-formula enhancement: `none` / `local` / `cloud`, off by default |
 | `mineruLocalUrl` | `http://127.0.0.1:8000` | only for `local` | Local MinerU service URL |
 | `mineruTokenEnv` | `MINERU_API_TOKEN` | only for `cloud` | **Environment variable name** holding the MinerU token |
 | `mineruAutoOnScanned` | `true` | optional | Switch to MinerU automatically for scanned PDFs |
 | `cloudApiKeyEnv` | `ZOTERO_API_KEY` | optional (not needed when local works) | Environment variable name holding the Zotero cloud key |
 | `cloudUserID` | empty (auto-detected) | optional | Zotero cloud userID; usually leave empty |
-| `embeddingApiKeyEnv` | `SILICONFLOW_API_KEY` | reserved, unused in this version | Environment variable name for the embedding key |
-| `features.translate` / `features.explain` | empty (follow the conversation model) | optional | Fixed `provider` + `model` for selection translation / explanation; takes effect only when both are filled |
+| `embeddingApiKeyEnv` | `SILICONFLOW_API_KEY` | optional (needed for semantic search) | Environment variable name holding the embedding key; put the value in `~/.dsh/.env`; defaults to SiliconFlow `BAAI/bge-m3`, can use another OpenAI-compatible service |
+| `embeddingModel` | `BAAI/bge-m3` | optional | Embedding model name; changing model or dimension requires rebuilding the index |
+| `embeddingBaseUrl` | `https://api.siliconflow.cn/v1` | optional | Base URL of the OpenAI-compatible embeddings API |
+| `embeddingBatchSize` | `32` | optional | Texts per embedding request (1–256) |
+| `semanticIndexDir` | empty (`dataDir/semantic-index`) | optional | Follows the plugin data folder by default. To store the own index on another drive, enable “Use a separate semantic index location” under “Index database” in “Semantic search and index”, then enter an absolute path. Changing it does not move an existing index |
+| `semanticIndexFulltext` | `false` | optional | Also embed chunked PDF full text (larger, slower, more quota) |
+| `semanticIndexPath` | empty | advanced compatibility | Path to an existing Zoteus `search-index.sqlite` for read-only reuse. No longer shown in settings; kept only for configuration compatibility. Leave empty for the own index |
+| `semanticAutoUpdate` | `false` | optional | Incrementally update an existing own index automatically; off by default, may use embedding credits |
+| `toolsAllowPermanentDelete` | `false` | optional (dangerous) | Only controls whether the plugin may use `zotero_delete_items`. Permanent deletion is checked only when the plugin actually calls that tool with `confirm:true`; this version still refuses and suggests the trash. It never clears caches or settings. Emptying the Zotero trash in the Zotero client can still delete items permanently |
+| `toolDisclosure` | `eager` | optional | `eager` lists every tool directly; `on-demand` exposes only `zotero_load_tools` first and the model loads tools into the current conversation without affecting other conversations; requires a plugin reload |
+| `features.translate` / `features.explain` | empty (follow the conversation model) | optional | Fixed `provider` + `model` + optional `reasoningEffort` for selection translation / explanation; takes effect only when both model fields are filled. With a pinned model only the chosen effort is requested; empty means the model default, without the cheap-first fallback chain |
 
 
 ### Writing annotations
@@ -240,6 +258,21 @@ node test/host-e2e.mjs         # host-side end-to-end (needs a local Zotero libr
 
 `test/host-e2e.mjs` exercises the real code path: it runs `apply()` against a minimal proxy context, captures the handler passed to `webServer.register`, and drives it with fake req/res objects.
 
+### Sync GitHub Releases after publishing to npm
+
+The [GitHub Actions workflow](.github/workflows/sync-npm-releases.yml) checks the npm registry hourly and can also be run manually from the Actions page. Set the repository's **Settings → Actions → General → Workflow permissions** to **Read and write permissions**, and allow `contents: write` for the workflow. It uses the short-lived Actions `GITHUB_TOKEN`; no npm token or PAT is required. The workflow does not run `npm publish` and never republishes a withdrawn version.
+
+It mirrors every published stable version, not just the latest one. Tags point to the `gitHead` in that version's npm metadata. Release titles are version numbers, bodies come from that commit's changelog, and descriptions link to the npm version. Reject a version if its `gitHead` is missing or cannot be resolved in the full git history.
+
+Existing tags pointing to the correct commit are reused to add a missing Release; tags pointing elsewhere are never moved. Draft releases are not overwritten. Reruns skip completed entries and resume missing Releases after interruption. Prereleases and withdrawn versions are not synced or reconstructed.
+
+For a one-off run, specify a version (for example `0.1.4`) or enable `dry_run` to preview. The normal publishing workflow is: update the version and changelog, run `npm publish`, then wait for the scheduled check or start a manual sync. Before the first sync, preview locally without writing to GitHub:
+
+```bash
+node scripts/sync-npm-releases.mjs --dry-run
+node test/check-npm-release-sync.mjs  # offline tests; never changes the real repository
+```
+
 ## Known limitations
 
 - Page numbers are exact on the native text-layer path; files re-parsed by MinerU get approximate pages, marked "≈" in the UI
@@ -247,7 +280,38 @@ node test/host-e2e.mjs         # host-side end-to-end (needs a local Zotero libr
 - Writing annotations needs Zotero 10+; otherwise clicking Highlight, Underline or Note in the selection toolbar shows an explanation instead of writing
 - The outline falls back to section keywords for layouts where headings match body text in size
 
+## Library tools
+
+The `zotero_*` tools were migrated from [Zoteus](https://github.com/oscardvs/zoteus), the MIT-licensed Zotero MCP server by Oscar Devos (version `1.25.3` referenced), and adapted to DSH's plugin tool interface. They were not all built from scratch by this reader. The migrated reader keeps its original three tools; Zoteus is not required at runtime and reusing its index is optional. This unified tool set is included starting with the 0.2.0 release; releases before 0.2.0 do not contain it.
+**Tools can be disclosed on demand.** Under “Zotero tool permissions” turn on “On-demand Zotero tools” (or set `toolDisclosure: on-demand`). The model initially sees only `zotero_load_tools`, while the system prompt lists every available Zotero tool with a one-line summary. The model calls the loader with the tool names it needs; those tools are registered only in the current conversation's scoped context, so other conversations are unaffected. Loaded tools are not registered twice and are cleaned up when the plugin unloads or the conversation ends. The default `eager` keeps listing all tools directly. If the host lacks the scoped tool API, the plugin logs a warning and safely falls back to `eager` without affecting the reader.
+
+**The settings page shows the real state of the own index.** It comes from the `semanticIndex` field of `GET /config`. The own index always lives at `semanticIndexDir/index.sqlite` and must first be created with `zotero_index` action `build`. Automatic incremental updates only maintain an existing own index and never build the first one. A legacy Zoteus index such as `zoteus-search-index.sqlite` is not the own index even if it sits in the same folder or is reused read-only through `semanticIndexPath`; settings reports “Own index” and “Read-only reused index (legacy config)” separately.
+
+**Semantic indexes can update incrementally in the background.** In “Semantic search and index” enable “Automatically update the own index” (or set `semanticAutoUpdate: true`, off by default) and reload the plugin. At startup and then every 5 minutes, it reads a read-only Zotero database snapshot, embeds only new or changed metadata and full-text passages, and removes deleted items. Unchanged content makes no embedding request. Use `zotero_index` `build`/`refresh` explicitly for the initial build, enabling full text, or changing embedder. Read-only reused Zoteus indexes are never updated; a manual `stop` is not automatically undone. `pause`/`resume` also control the background updater. Failed automatic runs retry after 1 minute; `zotero_index action:"status"` and the `autoUpdate` field of the settings endpoint expose its status. An embedding key is required. The plugin does not write Zotero's database or a read-only Zoteus index directly, and never runs concurrent writes to its own index.
+
+Old names were unified: `search_zotero_library` → `zotero_search_items`, `read_zotero_paper` → `zotero_get_fulltext`, `ask_zotero_paper` → `zotero_ask_paper`. Ask the model in conversation to use them.
+
+| Group | Tools | Purpose |
+|---|---|---|
+| Local reads and app interface (8) | `zotero_whoami` / `zotero_search_items` / `zotero_get_item` / `zotero_list_collections` / `zotero_list_tags` / `zotero_saved_searches` / `zotero_schema` / `zotero_sync` | Read the personal-library SQLite snapshot; search by keyword, type, exact tag, collection (including children), since, sorting and paging. saved_searches create/delete uses the cloud and needs write access; sync only maps local versions; zotero_schema queries the Zotero item field model |
+| Full text and reading (4) | `zotero_fulltext` / `zotero_get_fulltext` / `zotero_pdf_images` / `zotero_ask_paper` | Zotero extracted-text cache (get/since with paging); PDF text with query, page_range and outline; render pages to PNG or list embedded figures; page-grounded Q&A |
+| Annotations (1) | `zotero_annotate` | add/delete highlight, underline or note; local Zotero 10+ preferred with cloud fallback only when the local channel is absent; text-to-rect lookup or manual rects. No image annotations |
+| Cloud metadata writes (9) | `zotero_create_items` / `zotero_update_item` / `zotero_trash_items` / `zotero_delete_items` / `zotero_merge_items` / `zotero_manage_collections` / `zotero_manage_tags` / `zotero_tag_audit` / `zotero_attachment` | Writable `ZOTERO_API_KEY` needed for writes (tag_audit, attachment and list actions are read-only); personal-library metadata only, no attachment upload/download and no Zotero file-storage quota. delete is disabled and conservatively refused; merge previews children and refuses execution when children exist (resolve in Zotero desktop); attachment only lists local metadata |
+| Export and citation (5) | `zotero_export` / `zotero_styles` / `zotero_format_bibliography` / `zotero_bibliography` / `zotero_evidence_table` | BibTeX/biblatex/RIS/CSL-JSON/CSV export (simplified formats, not a full CSL engine); style aliases; bibliography; Markdown/CSV evidence table with blank-quote warnings and CSV formula-injection protection |
+| Semantic (2) | `zotero_semantic_search` / `zotero_index` | Embedding key required; hybrid/auto RRF fusion, semantic, keyword; build/update/refresh/status/pause/resume/stop/libraries; read-only reuse of a Zoteus index; model/dimension mismatch warns or degrades |
+| External services (2) | `zotero_scholar` / `zotero_import` | scholar: OpenAlex/Crossref lookup/references/citations/related/notices (notices separated from “this work is a notice”); import: parse DOI/arXiv or BibTeX/RIS/CSL-JSON text to metadata without saving; by_url/by_pdf/ISBN/PMID unsupported |
+
+### Migration boundaries and limitations
+
+- Group libraries (`groups` and `library_type/library_id`) are intentionally skipped; personal library only.
+- `attach_file` / attachment upload/download, `word_document`, a standalone OCR tool and image annotations are not implemented. Existing MinerU enhancement remains available for scanned PDFs; `zotero_get_fulltext` does not implement an `ocr` parameter.
+- Cloud writes are verified with offline stubs and temporary SQLite only, not against real Zotero; response shapes and version concurrency need a small real-key test. No attachment uploads keeps Zotero cloud file quota untouched; desktop WebDAV PDF sync is unaffected.
+- The semantic index is local SQLite with cosine search. The directory is configurable (default under plugin dataDir). Rate limiting is handled with backoff; build/update support batching via `limit`. An existing Zoteus index is opened read-only without writing its directory. Its remote index is stamped `openai:BAAI/bge-m3`; on the default SiliconFlow endpoint the same remote model is treated as compatible for that Zoteus reuse path only. Other provider or dimension mismatches are reported rather than mixing vectors.
+- Simplified citation formatting is not a complete CSL implementation; verify before submission.
+
 ## Credits
+
+The library tools were migrated from [Zoteus](https://github.com/oscardvs/zoteus) by Oscar Devos (MIT) and adapted for DSH; see “Library tools” above. The upstream copyright and full license text are included in [Third-Party Notices](THIRD-PARTY-NOTICES.md).
 
 This plugin's approach was informed by [@ggboy123/dsh-paper-reader](https://github.com/GGboya/dsh-paper-reader) (by GGboya, MIT). It was the paper reader I used before this one, and the idea of rebuilding it came after uninstalling it.
 

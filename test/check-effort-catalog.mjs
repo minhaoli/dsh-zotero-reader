@@ -147,14 +147,14 @@ check('失败的 provider 不出现在 providers / models',
 
 /* client 主路径：读目录内联 reasoning；兜底只给没公布的模型，并有明确文案 */
 const clientSrc = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-// 设置页已移除单功能推理档位输入：不再读取目录内联 reasoning、不再展示兜底文案；
-// 高级选项的 translateEfforts 文本编辑也已按用户要求移除，host 侧仍用默认回退序列。
+// 设置页恢复单功能推理档位：直接读目录内联 reasoning，不逐模型懒请求；
+// 高级选项仍不提供 translateEfforts 文本编辑，host 侧保留默认回退序列。
 check('client 不再逐模型请求 /model-info',
   !clientSrc.includes('`${API}/model-info'))
-check('client 不再读目录内联 reasoning（单功能档位输入已移除）',
-  !clientSrc.includes('modelInfoOf') && !clientSrc.includes('effortOptionsOf'))
-check('client 不再展示推理档位兜底文案',
-  !clientSrc.includes('effortFallbackNote') && !clientSrc.includes('effortUnsupportedNote'))
+check('client 从目录内联 reasoning 计算每个模型的档位与兜底',
+  clientSrc.includes('const effortOptionsOf = (provider, model)') && clientSrc.includes('modelInfoOf(provider, model)?.reasoning?.efforts'))
+check('client 展示推理档位兜底与不支持提示',
+  clientSrc.includes("t('cfgEffortFallback')") && clientSrc.includes("t('cfgEffortUnsupported')"))
 check('client 已移除高级选项的档位回退序列编辑（host 仍用默认序列兜底）',
   !clientSrc.includes('textToEfforts') && !clientSrc.includes("t('cfgEffortsHint')"))
 

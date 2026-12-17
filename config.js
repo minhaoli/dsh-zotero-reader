@@ -92,11 +92,39 @@ export const Config = z
       .description('Zotero 云端 Web API key 的环境变量名（默认 ZOTERO_API_KEY）')
       .default('ZOTERO_API_KEY'),
     cloudUserID: z.string().description('Zotero 云端 userID（数字 ID，可在同一页面看到）').default(''),
+    toolsAllowPermanentDelete: z.boolean()
+      .description('允许永久删除（purge）Zotero 条目；默认关闭，优先用回收站。修改后需重启插件。')
+      .default(false),
+    toolDisclosure: z.union([z.const('eager'), z.const('on-demand')])
+      .description('工具披露方式：eager（默认，直接列出全部工具）或 on-demand（只先列出加载工具，模型按需加载到当前会话）。修改后需重载插件。')
+      .default('eager'),
 
     /** 向量检索用的 embedding key：同样只存变量名，值放 .env。 */
     embeddingApiKeyEnv: z.string()
       .description('Embedding API key 的环境变量名（默认 SILICONFLOW_API_KEY）')
       .default('SILICONFLOW_API_KEY'),
+    /** 语义检索（迁移自 Zoteus 的 semantic_search / index）：OpenAI 兼容的 embeddings 服务。 */
+    embeddingModel: z.string()
+      .description('Embedding 模型名（默认 BAAI/bge-m3，1024 维）')
+      .default('BAAI/bge-m3'),
+    embeddingBaseUrl: z.string()
+      .description('Embedding 服务地址（OpenAI 兼容，默认硅基流动）')
+      .default('https://api.siliconflow.cn/v1'),
+    embeddingBatchSize: z.number()
+      .description('批量 embedding 的条数（默认 32）')
+      .default(32),
+    semanticIndexDir: z.string()
+      .description('语义索引落盘目录；留空用 dataDir/semantic-index')
+      .default(''),
+    semanticIndexFulltext: z.boolean()
+      .description('是否把 PDF 正文也纳入语义索引（默认 false，索引会变大）')
+      .default(false),
+    semanticIndexPath: z.string()
+      .description('高级兼容项，设置页不提供：只读复用已有 Zoteus 索引的 sqlite 路径（留空则用自建索引）')
+      .default(''),
+    semanticAutoUpdate: z.boolean()
+      .description('每 5 分钟增量更新已建成的自建语义索引（默认关闭；不自动首次构建、不写 Zoteus 索引）')
+      .default(false),
 
     /** 各功能的模型覆盖：`{ translate|explain|ask: { provider, model, reasoningEffort } }`。 */
     features: z.object({

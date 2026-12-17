@@ -113,7 +113,53 @@ function makeCtx(behave) {
   check('缺模型时报「没有可用的模型」', /没有可用的模型/.test(message), `实际：${message}`)
 }
 
-/* ---------- 6. 超时上限存在（行为测试要等 60 秒不划算） ---------- */
+/* ---------- 6. 指定模型时思考程度严格生效，不被回退序列覆盖 ---------- */
+{
+  const { ctx, calls } = makeCtx((n) => (n === 1 ? 'empty' : 'ok'))
+  const out = await translateSelection(ctx, 'Some English text.', {
+    override: { provider: 'pinned', model: 'm', reasoningEffort: 'high' }, efforts: ['off', 'low', null], mode: 'explain',
+  })
+  check('指定模型 high：只请求 high，空结果不降级到 low/默认', calls.length === 1 && calls[0]?.reasoningEffort === 'high' && out === '')
+  check('指定模型的 provider/model 真正用于请求', calls[0]?.provider === 'pinned' && calls[0]?.model === 'm')
+  check('解释模式仍使用 explain 系统提示', /学术论文阅读助手/.test(calls[0]?.system ?? ''))
+}
+{
+  const { ctx, calls } = makeCtx(() => 'ok')
+  await translateSelection(ctx, 'text', { override: { provider: 'pinned', model: 'm', reasoningEffort: 'medium' }, efforts: ['off', 'low', null], mode: 'translate' })
+  check('翻译模式请求所选 medium（不是默认的 off）', calls.length === 1 && calls[0]?.reasoningEffort === 'medium' && /论文翻译引擎/.test(calls[0]?.system ?? ''))
+}
+{
+  const { ctx, calls } = makeCtx(() => 'ok')
+  await translateSelection(ctx, 'text', { override: { provider: 'pinned', model: 'm', reasoningEffort: '' }, efforts: ['off', 'low', null] })
+  check('指定模型但档位留空：只请求一次且不传 reasoningEffort', calls.length === 1 && !('reasoningEffort' in calls[0]))
+}
+{
+  const { ctx, calls } = makeCtx((n) => (n === 1 ? 'throw' : 'ok'))
+  let message = ''
+  let returned = false
+  try {
+    await translateSelection(ctx, 'text', { override: { provider: 'pinned', model: 'm', reasoningEffort: 'xhigh' }, efforts: ['off', 'low', null] })
+    returned = true
+  } catch (e) { message = String(e?.message ?? e) }
+  check('指定模型的档位失败不静默换档；错误直接暴露',
+    !returned && calls.length === 1 && calls[0]?.reasoningEffort === 'xhigh' && /unsupported reasoning effort/.test(message),
+    `calls=${calls.length} effort=${calls[0]?.reasoningEffort} returned=${returned} message=${message}`)
+}
+{
+  const { ctx, calls } = makeCtx(() => 'ok')
+  const sessionCtx = { ...ctx, agents: { get: () => ({ model: { current: () => ({ provider: 'sess-p', model: 'sess-m', reasoningEffort: 'high' }) } }) }, sessionId: 'session-abc' }
+  await translateSelection(sessionCtx, 'text', { efforts: ['off', 'low', null] })
+  // 跟随会话沿用原有的省时回退链（不是本次「指定模型」档位选择的覆盖范围）。
+  check('跟随会话模型：provider/model 取会话当前值，档位仍走省时回退链',
+    calls[0]?.reasoningEffort === 'off' && calls[0]?.provider === 'sess-p' && calls[0]?.model === 'sess-m')
+}
+{
+  const { ctx, calls } = makeCtx((n) => (n === 1 ? 'empty' : 'ok'))
+  await translateSelection(ctx, 'text', { efforts: ['medium', null] })
+  check('跟随会话且无会话档位：仍按 translateEfforts 回退', calls[0]?.reasoningEffort === 'medium' && calls[1] && !('reasoningEffort' in calls[1]))
+}
+
+/* ---------- 7. 超时上限存在（行为测试要等 60 秒不划算） ---------- */
 {
   const { readFileSync } = await import('node:fs')
   const src = readFileSync(new URL('../host/translate.js', import.meta.url), 'utf8')

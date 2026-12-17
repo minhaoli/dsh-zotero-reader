@@ -155,5 +155,5 @@ Everything else (plugin cache directory, etc.) can stay at its default.
 
 - PDFs are read from the local Zotero data directory; ordinary local reading never uploads them.
 - With MinerU cloud mode enabled, PDFs are sent to mineru.net; with cloud annotations enabled, annotations are read/written through api.zotero.org.
-- API keys are stored only as environment variable names; their values live in `~/.dsh/.env`. The settings page never shows or saves plaintext keys. Restart DSH after editing `.env`.
+- Configuration stores only environment variable names; key values live only in `~/.dsh/.env`. The password fields never show a saved value; saving writes to `.env`, and replacing an existing variable needs confirmation. Restart DSH to apply.
 - Turning the plugin off removes the sidebar tab and the left-sidebar entry; saved settings remain.

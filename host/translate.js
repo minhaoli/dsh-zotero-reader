@@ -199,13 +199,6 @@ export async function translateSelection(ctx, text, options = {}) {
     : SYSTEM_PROMPT
   const prompt = mode === 'explain' ? text : text
 
-  /**
-   * 逐级回退：off → low → 模型默认档。
-   *
-   * 推理档位只是省时间的优化，但它依赖该模型公布过这个取值。不公布时请求
-   * 可能被上层拒绝，也可能回一个空串 —— 后者在界面上就是「浮窗里什么都没有」。
-   * 所以从最省时的一档开始试，抛错或返回空都退一档，最后一档不传参数。
-   */
   const base = {
     provider: selection.provider,
     model: selection.model,
@@ -214,10 +207,16 @@ export async function translateSelection(ctx, text, options = {}) {
   }
   const diag = options.onDiag
   /**
-   * 档位序列可由调用方覆盖（设置里的 `translateEfforts`），不传就用默认。
-   * 这样用户遇到「这个 provider 不认 off」时能自己改，而不用改代码。
+   * 指定了模型（provider + model 都由插件配置）时，思考程度也属于这次显式选择：
+   * 只请求选中的档位；留空表示交给模型默认（请求里不传 reasoningEffort）。
+   * 不静默降级到 off/low，否则界面上的「思考程度」就只是摆设。
+   *
+   * 跟随会话时仍沿用原来的 off → low → 模型默认回退序列，保证旧配置行为不变。
+   * `translateEfforts` 只控制这条跟随会话的回退链。
    */
-  const efforts = normalizeEfforts(options.efforts)
+  const explicitModel = Boolean(options.override?.provider && options.override?.model)
+  const chosenEffort = typeof selection.reasoningEffort === 'string' ? selection.reasoningEffort.trim() : ''
+  const efforts = explicitModel ? [chosenEffort || null] : normalizeEfforts(options.efforts)
   let lastError = null
   for (const effort of efforts) {
     const label = effort ?? 'default'

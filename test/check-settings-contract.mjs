@@ -219,6 +219,15 @@ check('GET /settings 返回 zoteroDataDir（可编辑字段）', typeof g1json.z
 check('GET /settings 标注配置已托管（configManaged）', g1json.configManaged === true)
 
 const B = await settingsOf({ ...EMPTY_ENV })
+const defaultConfig = await call('/zotero-reader/config')
+check('semanticAutoUpdate 默认关闭且 GET /config 返回后台状态', defaultConfig.json?.config?.semanticAutoUpdate === false && defaultConfig.json?.autoUpdate?.enabled === false)
+{
+  const editor = makeConfigEditor({})
+  for (const v of [true, false]) {
+    const saved = await configOf({ semanticAutoUpdate: v }, { editor })
+    check(`GET /config semanticAutoUpdate=${v}`, saved.res.statusCode === 200 && editor.state.edits.length === 0 && saved.res.json?.config?.semanticAutoUpdate === v)
+  }
+}
 check('环境变量不存在时 mineruTokenPresent 为 false', B.res.json?.mineruTokenPresent === false,
   String(B.res.json?.mineruTokenPresent))
 check('环境变量不存在时 mineruTokenLength 为 0', B.res.json?.mineruTokenLength === 0,
@@ -229,11 +238,14 @@ check('未配置时 cloudUserID 为空串', B.res.json?.cloudUserID === '',
 
 /* ------------------- 2) GET /config：表单公开视图（无明文、无明文值） */
 
+const CFG_STAGE = registered.routes[0]
+
 const C0 = await configOf({
   ...ENV_CONFIG,
   cloudUserID: '  1234567  ',
   features: { translate: { provider: ' p1 ', model: ' m1 ', reasoningEffort: ' high ' } },
 })
+registered.routes[0] = CFG_STAGE
 const c0 = C0.res
 const c0json = c0.json ?? {}
 const c0text = c0.text
@@ -265,6 +277,39 @@ check('GET /config features.translate.provider 被 trim', c0json.config?.feature
 check('GET /config 默认 translateEfforts 与 host 常量一致',
   JSON.stringify(c0json.config?.translateEfforts) === JSON.stringify(HOST_TRANSLATE_EFFORTS))
 
+/* ------------------- 2b) GET /config：语义索引只读状态（自建 vs 只读复用） */
+{
+  // 空 dataDir：自建索引不存在，也不应报成已建成
+  check('GET /config 返回 semanticIndex 快照：空目录 ownExists=false、reuse=null',
+    c0json.semanticIndex && c0json.semanticIndex.ownExists === false && c0json.semanticIndex.indexDir === path.resolve(C0.dir, 'semantic-index') && c0json.semanticIndex.reuse === null,
+    JSON.stringify(c0json.semanticIndex))
+}
+{
+  // 造一个只有旧 Zoteus 格式（没有 item_state）的 index.sqlite，放在自建索引目录：不能冒充自建索引。
+  const { DatabaseSync } = await import('node:sqlite')
+  const { indexDbPath, resolveIndexDir } = await import('../host/semantic.js')
+  const cfg = { dataDir: newDataDir(), embeddingModel: 'BAAI/bge-m3', embeddingBaseUrl: 'https://api.siliconflow.cn/v1', semanticAutoUpdate: false }
+  const dir = resolveIndexDir(cfg, cfg.dataDir)
+  fs.mkdirSync(dir, { recursive: true })
+  const db = new DatabaseSync(indexDbPath(dir))
+  db.exec("CREATE TABLE meta(key TEXT, value TEXT); CREATE TABLE passages(pid INTEGER PRIMARY KEY, item_key TEXT, title TEXT, text TEXT, source TEXT, vector BLOB); CREATE TABLE items(item_key TEXT);")
+  db.prepare('INSERT INTO meta VALUES (?,?)').run('embedderId', 'siliconflow:BAAI/bge-m3')
+  db.prepare('INSERT INTO meta VALUES (?,?)').run('codeDim', '1024')
+  db.prepare('INSERT INTO passages VALUES (1,?,?,?,?,?)').run('OLDKEY01', '旧索引', '旧索引文本', null, Buffer.alloc(1024 * 4))
+  db.close()
+  const z = await configOf(cfg)
+  const si = z.res.json?.semanticIndex ?? {}
+  check('只有旧 Zoteus 格式的 index.sqlite → 自建索引仍未建立，但如实报文件存在与段落数',
+    si.ownExists === true && si.ownFormat === false && si.passages === 1 && si.indexedPassages === 0 && si.compatible === null,
+    JSON.stringify(si))
+  // 指向同一个旧库作为只读复用：页面能单独报告复用状态；复用不改变自建索引仍缺失。
+  const reuse = await configOf({ ...cfg, semanticIndexPath: indexDbPath(dir) })
+  const sr = reuse.res.json?.semanticIndex ?? {}
+  check('配置 semanticIndexPath 指向旧库 → reuse 可读并列出条目/段落数，自建仍为未建立',
+    sr.ownExists === true && sr.ownFormat === false && sr.reuse?.exists === true && sr.reuse?.readable === true && sr.reuse?.passages === 1 && sr.reuse?.items === 0 && sr.reuse?.dim === 1024,
+    JSON.stringify(sr))
+  check('只读状态探测不修改索引文件', fs.statSync(indexDbPath(dir)).size > 0)
+}
 /* -------------------------------- 3) 本地授权 key 的状态：不泄露 key 明文 */
 
 {
@@ -564,7 +609,7 @@ async function selectionRun(config, mode = 'translate') {
     body: { text: '被选中的原文', mode },
   })
   const params = b.llmCalls[0] ?? {}
-  return { res, provider: params.provider, model: params.model, calls: b.llmCalls.length }
+  return { res, provider: params.provider, model: params.model, effort: params.reasoningEffort, params, calls: b.llmCalls.length, allCalls: b.llmCalls }
 }
 
 const O1 = await selectionRun({
@@ -602,6 +647,31 @@ const O4 = await selectionRun({
 })
 check('features 只给 provider 不算覆盖（跟随会话）',
   O4.provider === 'session-p' && O4.model === 'session-m', `${O4.provider}/${O4.model}`)
+
+/* ---------- 11b) 指定模型的思考程度贯穿 /selection → LLM 请求 ---------- */
+for (const mode of ['translate', 'explain']) {
+  const pinned = await selectionRun({
+    features: { [mode]: { provider: 'pinned-p', model: 'pinned-m', reasoningEffort: 'medium' } },
+  }, mode)
+  check(`/selection ${mode}：所选思考程度 medium 原样进入 llm.stream 参数`,
+    pinned.res.statusCode === 200 && pinned.effort === 'medium' && pinned.params.provider === 'pinned-p' && pinned.params.model === 'pinned-m'
+    && pinned.calls === 1, JSON.stringify({ status: pinned.res.statusCode, effort: pinned.effort, calls: pinned.calls }))
+  const otherMode = mode === 'translate' ? 'explain' : 'translate'
+  const other = await selectionRun({
+    features: { [mode]: { provider: 'pinned-p', model: 'pinned-m', reasoningEffort: 'medium' } },
+  }, otherMode)
+  check(`/selection ${otherMode}：另一功能的思考程度不串用`,
+    other.effort === 'off' && other.provider === 'session-p' && other.params.reasoningEffort !== 'medium')
+}
+{
+  const pinnedBlank = await selectionRun({ features: { translate: { provider: 'pinned-p', model: 'pinned-m', reasoningEffort: '' } } })
+  check('/selection 指定模型但思考程度留空：不传 reasoningEffort（用模型默认）',
+    pinnedBlank.res.statusCode === 200 && pinnedBlank.calls === 1 && !('reasoningEffort' in pinnedBlank.params))
+  const pinnedPartial = await selectionRun({ features: { translate: { provider: 'pinned-p', model: '', reasoningEffort: 'high' } } })
+  check('/selection 模型未填完整时思考程度不生效，仍跟随会话', pinnedPartial.provider === 'session-p' && pinnedPartial.effort === 'off')
+  // 上游返回空块时不换档、也不误报成功：由 check-selection-fallback.mjs 的 makeCtx 覆盖；
+  // 本测试专注真实路由把设置传入 llm.stream 的参数。
+}
 
 /* ------------------- 12) 整篇翻译后端已删除：路由不再存在（404） */
 
