@@ -66,7 +66,9 @@ function renderIndex(v) {
     if (v.autoUpdate) {
       const a = v.autoUpdate
       const state = { idle: '等待下次检查', checking: '正在检查/更新', stopping: '正在停止', paused: '已暂停', stopped: '已停止（需手动恢复）', uninitialized: '尚未构建（需手动 build）', incompatible: '模型不匹配或索引损坏（需手动重建）', unavailable: '后台更新不可用', error: '错误', deferred: '等待其他索引任务', disabled: '未开启' }
-      lines.push(`定时更新：${state[a.state] ?? a.state}，每 5 分钟检查一次，仅更新已建成的自建索引。`)
+      const once = a.once === true || a.interval === 'inf'
+      const cadence = once ? '仅在启动后检查一次，不再定时' : `每 ${a.interval || '1h'} 检查一次`
+      lines.push(`定时更新：${state[a.state] ?? a.state}，${cadence}，仅更新已建成的自建索引。`)
       if (a.nextRunAt) lines.push(`下次检查：${new Date(a.nextRunAt).toISOString()}`)
       if (a.lastSuccessAt) lines.push(`最近自动更新：${a.lastSuccessAt}`)
       if (a.error) lines.push(`自动更新提示：${a.error}`)

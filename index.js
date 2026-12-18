@@ -54,7 +54,8 @@ import { createCloudWriteTools } from './host/tools-cloud-write.js'
 import { createFormatTools } from './host/tools-format.js'
 import { createSemanticTools } from './host/tools-semantic.js'
 import { createAutoUpdater } from './host/semantic-auto.js'
-import { inspectOwnIndex, validateZoteusMeta, resolveIndexDir, openReadonlyZoteusIndex, manageIndex } from './host/semantic.js'
+import { normalizeAutoUpdateInterval, parseAutoUpdateInterval } from './host/semantic-interval.js'
+import { inspectOwnIndexAsync, validateZoteusMeta, resolveIndexDir, openReadonlyZoteusIndex, manageIndex } from './host/semantic.js'
 import { createIndexJob } from './host/semantic-jobs.js'
 import { inspectLegacyMigration, importLegacyIndex } from './host/semantic-legacy.js'
 import { createExternalTools } from './host/tools-external.js'
@@ -577,7 +578,12 @@ function applyInner(ctx, config = {}) {
   if (settings.toolDisclosure === 'on-demand') {
     let rt
     try {
-      rt = createOnDemandRuntime({ tools: allTools, ctx })
+      rt = createOnDemandRuntime({
+        tools: allTools,
+        ctx,
+        storePath: path.join(dataDir, 'tool-disclosure.json'),
+        listAgents: () => ctx.get('agents')?.list?.() ?? [],
+      })
       const dispose = rt.register()
       if (rt.loaded !== true) throw new Error('宿主未激活加载器')
       if (ctx.on && ctx.effect) ctx.effect(() => dispose)
@@ -776,6 +782,7 @@ function normalizeConfig(config) {
     semanticIndexFulltext: config.semanticIndexFulltext === true,
     semanticIndexPath: typeof config.semanticIndexPath === 'string' ? config.semanticIndexPath.trim() : '',
     semanticAutoUpdate: config.semanticAutoUpdate === true,
+    semanticAutoUpdateInterval: normalizeAutoUpdateInterval(config.semanticAutoUpdateInterval),
     /**
      * 解析后的 secret：**仅供内部调用**（MinerU 请求、云端 API、embedding）。
      * 绝不写回配置、绝不出现在 HTTP 响应里；状态接口只回 Present/Length。
@@ -905,9 +912,24 @@ function publicSettingsView(settings, resolvedDataDir) {
     semanticIndexFulltext: settings.semanticIndexFulltext,
     semanticIndexPath: settings.semanticIndexPath,
     semanticAutoUpdate: settings.semanticAutoUpdate,
+    semanticAutoUpdateInterval: settings.semanticAutoUpdateInterval,
     features: settings.features,
     translateEfforts: settings.translateEfforts,
     resolvedDataDir,
+  }
+}
+
+/** Status when the automatic updater could not start (disabled or unavailable). */
+function autoUpdateFallbackStatus(settings) {
+  const policy = parseAutoUpdateInterval(settings.semanticAutoUpdateInterval)
+  return {
+    enabled: settings.semanticAutoUpdate === true,
+    state: settings.semanticAutoUpdate ? 'unavailable' : 'disabled',
+    running: false,
+    nextRunAt: 0,
+    interval: policy.ok ? policy.value : '1h',
+    intervalMs: policy.ok ? policy.intervalMs : 3_600_000,
+    once: policy.ok && policy.once,
   }
 }
 
@@ -946,9 +968,9 @@ async function localKeyStatus(dataDir) {
  * 自建索引固定在 semanticIndexDir/index.sqlite；旧 Zoteus 索引即使放在同一目录、文件名不同，
  * 也不等于自建索引已建成。这里只读取文件头/计数，不构建、不修改任何文件。
  */
-function inspectSemanticIndex(settings, resolvedDataDir) {
+async function inspectSemanticIndex(settings, resolvedDataDir, ownInfo = null) {
   const indexDir = resolveIndexDir(settings, resolvedDataDir)
-  const own = inspectOwnIndex(indexDir)
+  const own = ownInfo ?? await inspectOwnIndexAsync(indexDir)
   const out = {
     indexDir,
     ownExists: Boolean(own.exists),
@@ -1018,6 +1040,12 @@ function buildConfigPatch(body) {
   if (body.semanticAutoUpdate !== undefined) {
     if (typeof body.semanticAutoUpdate !== 'boolean') throw new Error('semanticAutoUpdate 必须是布尔值')
     patch.semanticAutoUpdate = body.semanticAutoUpdate
+  }
+  if (body.semanticAutoUpdateInterval !== undefined) {
+    if (typeof body.semanticAutoUpdateInterval !== 'string') throw new Error('semanticAutoUpdateInterval 必须是字符串')
+    const parsed = parseAutoUpdateInterval(body.semanticAutoUpdateInterval)
+    if (!parsed.ok) throw new Error(`semanticAutoUpdateInterval ${parsed.error}`)
+    patch.semanticAutoUpdateInterval = parsed.value
   }
   if (body.toolsAllowPermanentDelete !== undefined) {
     if (typeof body.toolsAllowPermanentDelete !== 'boolean') throw new Error('toolsAllowPermanentDelete 必须是布尔值')
@@ -1541,12 +1569,13 @@ async function handleRequest(rctx, req, res, deps) {
      *   POST /config → 校验 → `ctx.configEditor.edit()` → 改 profile patch → 宿主重载本插件。
      */
     if (sub === '/config' && method === 'GET') {
-      const autoStatus = deps.autoUpdater?.status() ?? { enabled: deps.settings.semanticAutoUpdate, state: deps.settings.semanticAutoUpdate ? 'unavailable' : 'disabled', running: false, nextRunAt: 0 }
+      const autoStatus = deps.autoUpdater?.status() ?? autoUpdateFallbackStatus(deps.settings)
       const indexDir = resolveIndexDir(deps.settings, deps.dataDir)
+      const own = await inspectOwnIndexAsync(indexDir)
       const autoUpdate = { ...autoStatus, indexDir, ...(autoStatus.enabled ? { index: { exists: false, items: 0, passages: 0, paused: false, stale: false, lastBuiltAt: '' } } : {}) }
       if (autoStatus.enabled) {
         autoUpdate.index = { ...autoUpdate.index, paused: false }
-        const index = inspectOwnIndex(indexDir)
+        const index = own
         if (index.corrupt) autoUpdate.state = 'incompatible'
         else if (!index.exists || !index.ownFormat || index.indexedPassages === 0) autoUpdate.state = 'uninitialized'
         else if (!validateZoteusMeta(index, deps.settings.embeddingModel, { baseUrl: deps.settings.embeddingBaseUrl }).compatible) autoUpdate.state = 'incompatible'
@@ -1554,7 +1583,7 @@ async function handleRequest(rctx, req, res, deps) {
         else autoUpdate.index = { ...autoUpdate.index, exists: true, items: index.items, passages: index.passages, lastBuiltAt: index.lastBuiltAt }
       }
       const publicConfig = publicSettingsView(deps.settings, deps.dataDir)
-      const semanticIndex = inspectSemanticIndex(deps.settings, deps.dataDir)
+      const semanticIndex = await inspectSemanticIndex(deps.settings, deps.dataDir, own)
       const ownSnapshot = { exists: semanticIndex.ownExists, ownFormat: semanticIndex.ownFormat, indexedPassages: semanticIndex.indexedPassages, corrupt: semanticIndex.corrupt }
       const indexJob = deps.indexJob.status()
       if (indexJob.running) indexJob.autoUpdate = autoUpdate.state
@@ -1584,7 +1613,7 @@ async function handleRequest(rctx, req, res, deps) {
         const result = hasEnvWrites ? await deps.saveConfigWithEnvKeys(body) : { next: await deps.writeConfig(buildConfigPatch(body)), envResult: null }
         const next = result.next
         const publicConfig = publicSettingsView(next, deps.dataDir)
-        const semanticIndex = inspectSemanticIndex(next, deps.dataDir)
+        const semanticIndex = await inspectSemanticIndex(next, deps.dataDir)
         const ownSnapshot = { exists: semanticIndex.ownExists, ownFormat: semanticIndex.ownFormat, indexedPassages: semanticIndex.indexedPassages, corrupt: semanticIndex.corrupt }
         const envFile = inspectEnvFile(resolveEnvFilePath(process.env), {
           mineru: publicConfig.mineruTokenEnv,
@@ -1611,13 +1640,13 @@ async function handleRequest(rctx, req, res, deps) {
 
     if (sub === '/index' && method === 'GET') {
       const indexDir = resolveIndexDir(deps.settings, deps.dataDir)
-      const own = inspectOwnIndex(indexDir)
+      const own = await inspectOwnIndexAsync(indexDir)
       return sendJson(res, 200, {
         indexDir,
         own: { exists: own.exists, ownFormat: Boolean(own.ownFormat), corrupt: Boolean(own.corrupt), items: own.items, passages: own.passages, indexedPassages: own.indexedPassages, fulltextPassages: own.fulltextPassages, lastBuiltAt: own.lastBuiltAt || '' },
         legacyMigration: inspectLegacyMigration({ settings: deps.settings, dataDir: deps.dataDir, indexDir, own }),
         indexJob: deps.indexJob.status(),
-        autoUpdate: deps.autoUpdater?.status() ?? { enabled: deps.settings.semanticAutoUpdate, state: deps.settings.semanticAutoUpdate ? 'unavailable' : 'disabled', running: false },
+        autoUpdate: deps.autoUpdater?.status() ?? autoUpdateFallbackStatus(deps.settings),
       })
     }
     if (sub === '/index' && method === 'POST') {

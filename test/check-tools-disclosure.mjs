@@ -34,16 +34,28 @@ function makeAgent(id) {
   }
 }
 function makeHost() {
-  const global = new Map(); const listeners = new Map(); const effects = []
+  const global = new Map(); const listeners = new Map(); const effects = []; const guidanceTools = new Map()
   const ctx = {
     tools: {
       register(def) {
         if (global.has(def.name)) throw new Error('duplicate global ' + def.name)
         global.set(def.name, def)
-        return () => { if (global.get(def.name) === def) global.delete(def.name) }
+        if (def.guidance?.section) {
+          const group = guidanceTools.get(def.guidance.section) ?? []
+          group.push(def); guidanceTools.set(def.guidance.section, group)
+        }
+        return () => {
+          if (global.get(def.name) !== def) return
+          global.delete(def.name)
+          const group = def.guidance?.section && guidanceTools.get(def.guidance.section)
+          if (group) { const i = group.indexOf(def); if (i >= 0) group.splice(i, 1); if (group.length === 0) guidanceTools.delete(def.guidance.section) }
+        }
       },
       get(name) { return global.get(name) },
       getAll() { return [...global.values()] },
+      guidanceTools,
+      // 只提供能力检查接口；完整的真实分组/scope 回调语义由 check-disclosure-guidance 覆盖。
+      guidanceText() { return '' },
     },
     on(name, fn) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return () => listeners.get(name)?.delete(fn) },
     effect(fn) { const dispose = fn(); effects.push(dispose); return dispose },
@@ -106,7 +118,7 @@ const makeTools = () => [
   check('agent 没有 scoped ctx.tools 时给出可读错误', err && /scoped ctx\.tools/.test(err.message))
   // agent/disposed 清理
   ctx.emit('agent/disposed', { agent: a })
-  check('agent/disposed 清理该会话加载记录与注册', runtime.listLoaded(a).length === 0 && a.ctx.tools.getAll().length === 0 && runtime.listLoaded(b).join() === 'zotero_beta')
+  check('agent/disposed 清理该实例的 scoped 注册，不影响其他会话', runtime.listLoaded(a).length === 0 && a.ctx.tools.getAll().length === 0 && runtime.listLoaded(b).join() === 'zotero_beta')
   // unregister cleanup
   unregister()
   check('卸载运行时移除加载器与所有已加载工具', ctx.tools.getAll().length === 0 && b.ctx.tools.getAll().length === 0 && runtime.status().sessions === 0)

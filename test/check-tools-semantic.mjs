@@ -279,6 +279,10 @@ const exec = (tool, args) => tool.execute(args, {})
   check('status 反映 passages/items/embedderId/dim/fulltext/lastBuiltAt',
     losslessJson(st) && st.exists === true && st.passages === 2 && st.items === 2 && st.embedderId === 'siliconflow:BAAI/bge-m3' && st.currentEmbedderId === 'siliconflow:BAAI/bge-m3' && st.dim === 4 && st.fulltext === false && st.lastBuiltAt === again.lastBuiltAt && st.paused === false && !st.stale)
   check('status render 输出可读文本', /passages 2/.test(ti.output.render({}, st)[0].text))
+  check('status render 按设置显示检查间隔而不是写死 5 分钟',
+    /每 1h 检查一次/.test(ti.output.render({}, { ...st, autoUpdate: { state: 'idle', interval: '1h', once: false } })[0].text)
+    && /仅在启动后检查一次，不再定时/.test(ti.output.render({}, { ...st, autoUpdate: { state: 'idle', interval: 'inf', once: true } })[0].text)
+    && !/每 5 分钟/.test(ti.output.render({}, { ...st, autoUpdate: { state: 'idle', interval: '1h', once: false } })[0].text))
   const libs = await exec(ti, { action: 'libraries' })
   check('libraries 列出 local 索引统计', libs.libraries[0]?.passages === 2 && libs.libraries[0].items === 2 && libs.libraries[0].embedderId === 'siliconflow:BAAI/bge-m3' && libs.libraries[0].dim === 4 && libs.libraries[0].compatible === true)
   const libsOut = ti.output.render({}, libs)[0].text

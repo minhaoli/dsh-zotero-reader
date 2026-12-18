@@ -369,7 +369,10 @@ window.__ModuleLoader__.load({
       cfgSemanticIndexFulltext: '同时索引 PDF 正文',
       cfgSemanticIndexFulltextHint: '默认只索引题录等元数据。开启后也嵌入 PDF 正文，索引更大、更慢、更耗 embedding 额度；更改后需更新或重建索引。',
       cfgSemanticAutoUpdate: '自动增量更新自建索引',
-      cfgSemanticAutoUpdateHint: '每 5 分钟更新已建成的自建索引，只重算新增或变化的内容，清理已删除条目。可能消耗 embedding 额度。不自动首次构建或重建；失败后重试，pause/stop 也会暂停或停止更新。保存后生效。',
+      cfgSemanticAutoUpdateHint: '按设定的检查间隔更新已建成的自建索引，只重算新增或变化的内容，清理已删除条目。可能消耗 embedding 额度。不自动首次构建或重建；有限间隔失败后重试；pause/stop 也会暂停或停止更新。保存后生效。',
+      cfgSemanticAutoUpdateInterval: '检查间隔',
+      cfgSemanticAutoUpdateIntervalPlaceholder: '1h',
+      cfgSemanticAutoUpdateIntervalHint: '默认 1h。支持 s / m / h / d 组合（如 30m、2h、1d、1h30m，最小 1 秒）；填 inf 表示仅在启动后检查一次，之后不再定时。仅在开启自动更新时生效；保存并重载插件后生效。',
       cfgSemanticIndexOwn: '自建索引',
       cfgSemanticIndexStateBuilt: '已建成 · {{items}} 篇文献，{{passages}} 段',
       cfgSemanticIndexStateMissing: '尚未建立',
@@ -421,6 +424,10 @@ window.__ModuleLoader__.load({
       cfgSemanticAutoUnavailable: '索引不可用 · 请查看状态',
       cfgSemanticAutoEmpty: '索引为空 · 仅手动构建',
       cfgSemanticAutoError: '更新失败 · 将退避重试',
+      cfgSemanticAutoOnceDone: '启动检查已完成 · 不再定时',
+      cfgSemanticAutoOnceNote: '仅启动后检查一次（inf）',
+      cfgSemanticAutoErrorOnce: '更新失败 · 不再自动重试',
+      cfgSemanticAutoPausedOnce: '已暂停 · 不再定时',
       cfgSemanticManageHelp: '在对话中让助手调用 zotero_index：build 首次构建或续建，update 增量更新，refresh 重建，status 查看状态。pause/resume/stop 控制构建；搜索用 zotero_semantic_search。',
       cfgSummarySemanticOn: '已读到 key',
       cfgSummarySemanticOff: '未配置 · 可选',
@@ -706,7 +713,10 @@ window.__ModuleLoader__.load({
       cfgSemanticIndexFulltext: 'Also index PDF full text',
       cfgSemanticIndexFulltextHint: 'Off by default: only bibliographic metadata is indexed. Turning it on also chunks and embeds PDF text, making the index noticeably larger, slower to build and heavier on embedding quota. Rebuild or update the index after changing this.',
       cfgSemanticAutoUpdate: 'Automatically update the own index',
-      cfgSemanticAutoUpdateHint: 'Every 5 minutes, update an existing own index: re-embed new or changed content and remove deleted items. May use embedding credits. Does not create the first index or rebuild for a new model. Retries failures; pause/stop also apply. Takes effect after saving.',
+      cfgSemanticAutoUpdateHint: 'At the configured interval, update an existing own index: re-embed new or changed content and remove deleted items. May use embedding credits. Does not create the first index or rebuild for a new model. Finite intervals retry failures; pause/stop also apply. Takes effect after saving.',
+      cfgSemanticAutoUpdateInterval: 'Check interval',
+      cfgSemanticAutoUpdateIntervalPlaceholder: '1h',
+      cfgSemanticAutoUpdateIntervalHint: 'Default 1h. Use combinations of s / m / h / d (for example 30m, 2h, 1d, 1h30m; minimum 1s). Set inf to run once right after startup and never schedule another check. Only applies while automatic updates are enabled; takes effect after saving and reloading the plugin.',
       cfgSemanticIndexOwn: 'Own index',
       cfgSemanticIndexStateBuilt: 'Built · {{items}} items, {{passages}} passages',
       cfgSemanticIndexStateMissing: 'Not built yet',
@@ -758,6 +768,10 @@ window.__ModuleLoader__.load({
       cfgSemanticAutoUnavailable: 'Index unavailable · check status',
       cfgSemanticAutoEmpty: 'Empty index · manual build required',
       cfgSemanticAutoError: 'Update failed · backoff retry scheduled',
+      cfgSemanticAutoOnceDone: 'Startup check complete · no recurring checks',
+      cfgSemanticAutoOnceNote: 'Startup check only (inf)',
+      cfgSemanticAutoErrorOnce: 'Update failed · no automatic retry',
+      cfgSemanticAutoPausedOnce: 'Paused · no recurring checks',
       cfgSemanticManageHelp: 'Manage the index in chat with zotero_index: action:"status" to inspect, action:"build" for the first build or to resume, action:"update" for incremental changes, action:"refresh" to rebuild, pause/resume/stop to control building, and libraries to list available indexes. Search with zotero_semantic_search.',
       cfgSummarySemanticOn: 'Key found',
       cfgSummarySemanticOff: 'Not configured · optional',
@@ -3773,6 +3787,7 @@ window.__ModuleLoader__.load({
       embeddingBaseUrl: 'https://api.siliconflow.cn/v1',
       embeddingBatchSize: 32,
       semanticAutoUpdate: false,
+      semanticAutoUpdateInterval: '1h',
     }
     const EMBEDDING_BATCH_DEFAULT = SEMANTIC_DEFAULTS.embeddingBatchSize
     /** 配置页草稿：来自 /config，但补齐宿主可能未返回的字段（undefined 不能变成受控输入框的非受控值）。 */
@@ -3788,6 +3803,7 @@ window.__ModuleLoader__.load({
         semanticIndexFulltext: src.semanticIndexFulltext === true,
         semanticIndexPath: src.semanticIndexPath ?? '',
         semanticAutoUpdate: src.semanticAutoUpdate === true,
+        semanticAutoUpdateInterval: typeof src.semanticAutoUpdateInterval === 'string' && src.semanticAutoUpdateInterval.trim() ? src.semanticAutoUpdateInterval : SEMANTIC_DEFAULTS.semanticAutoUpdateInterval,
         toolsAllowPermanentDelete: src.toolsAllowPermanentDelete === true,
         toolDisclosure: src.toolDisclosure === 'on-demand' ? 'on-demand' : 'eager',
         features: src.features ?? {},
@@ -4255,6 +4271,7 @@ window.__ModuleLoader__.load({
             semanticIndexDir: String(draft.semanticIndexDir ?? '').trim(),
             semanticIndexFulltext: Boolean(draft.semanticIndexFulltext),
             semanticAutoUpdate: Boolean(draft.semanticAutoUpdate),
+            semanticAutoUpdateInterval: String(draft.semanticAutoUpdateInterval ?? '').trim(),
             toolsAllowPermanentDelete: Boolean(draft.toolsAllowPermanentDelete),
             toolDisclosure: draft.toolDisclosure === 'on-demand' ? 'on-demand' : 'eager',
             features: draft.features,
@@ -4691,7 +4708,21 @@ window.__ModuleLoader__.load({
               ),
               tip(t('cfgSemanticAutoUpdateHint')),
             ),
-            state?.autoUpdate?.enabled ? h('div', { className: 'zr-cfg-hint', role: 'status' }, t('cfgSemanticAuto' + ({ checking: 'Checking', stopping: 'Stopping', paused: 'Paused', stopped: 'Stopped', deferred: 'Deferred', uninitialized: 'Uninitialized', incompatible: 'Incompatible', unavailable: 'Unavailable', empty: 'Empty', error: 'Error' }[state.autoUpdate.state] ?? 'Waiting'))) : null,
+            field(
+              t('cfgSemanticAutoUpdateInterval'),
+              text('semanticAutoUpdateInterval', t('cfgSemanticAutoUpdateIntervalPlaceholder')),
+              t('cfgSemanticAutoUpdateIntervalHint'),
+            ),
+            state?.autoUpdate?.enabled ? (() => {
+              const a = state.autoUpdate
+              const stateKey = { checking: 'Checking', stopping: 'Stopping', paused: 'Paused', stopped: 'Stopped', deferred: 'Deferred', uninitialized: 'Uninitialized', incompatible: 'Incompatible', unavailable: 'Unavailable', empty: 'Empty', error: 'Error' }[a.state] ?? 'Waiting'
+              const once = a.once === true || a.interval === 'inf'
+              if (once && stateKey === 'Waiting') return h('div', { className: 'zr-cfg-hint', role: 'status' }, t('cfgSemanticAutoOnceDone'))
+              const label = once && stateKey === 'Error' ? t('cfgSemanticAutoErrorOnce')
+                : once && stateKey === 'Paused' ? t('cfgSemanticAutoPausedOnce')
+                  : t('cfgSemanticAuto' + stateKey)
+              return h('div', { className: 'zr-cfg-hint', role: 'status' }, once && stateKey !== 'Error' && stateKey !== 'Paused' ? label + ' · ' + t('cfgSemanticAutoOnceNote') : label)
+            })() : null,
             indexJob?.running
               ? h('div', { className: 'zr-cfg-hint', role: 'status' }, indexJob.action === 'migrate-legacy'
                 ? t('cfgSemanticJobMigrating')

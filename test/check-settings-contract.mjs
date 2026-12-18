@@ -221,12 +221,24 @@ check('GET /settings 标注配置已托管（configManaged）', g1json.configMan
 const B = await settingsOf({ ...EMPTY_ENV })
 const defaultConfig = await call('/zotero-reader/config')
 check('semanticAutoUpdate 默认关闭且 GET /config 返回后台状态', defaultConfig.json?.config?.semanticAutoUpdate === false && defaultConfig.json?.autoUpdate?.enabled === false)
+check('semanticAutoUpdateInterval 默认 1h 且 GET /config 暴露间隔与 once=false',
+  defaultConfig.json?.config?.semanticAutoUpdateInterval === '1h'
+  && defaultConfig.json?.autoUpdate?.interval === '1h'
+  && defaultConfig.json?.autoUpdate?.once === false)
 {
   const editor = makeConfigEditor({})
   for (const v of [true, false]) {
     const saved = await configOf({ semanticAutoUpdate: v }, { editor })
     check(`GET /config semanticAutoUpdate=${v}`, saved.res.statusCode === 200 && editor.state.edits.length === 0 && saved.res.json?.config?.semanticAutoUpdate === v)
   }
+  const normalized = await configOf({ semanticAutoUpdate: false, semanticAutoUpdateInterval: ' 90m ' }, { editor })
+  check('GET /config 将 interval 90m 归一化为 1h30m',
+    normalized.res.statusCode === 200 && normalized.res.json?.config?.semanticAutoUpdateInterval === '1h30m'
+    && normalized.res.json?.autoUpdate?.interval === '1h30m' && normalized.res.json?.autoUpdate?.intervalMs === 5_400_000)
+  const once = await configOf({ semanticAutoUpdate: false, semanticAutoUpdateInterval: ' INF ' }, { editor })
+  check('GET /config 将 INF 归一化为 inf 且自动周期标记 once=true',
+    once.res.statusCode === 200 && once.res.json?.config?.semanticAutoUpdateInterval === 'inf'
+    && once.res.json?.autoUpdate?.once === true && once.res.json?.autoUpdate?.intervalMs === 0)
 }
 check('环境变量不存在时 mineruTokenPresent 为 false', B.res.json?.mineruTokenPresent === false,
   String(B.res.json?.mineruTokenPresent))
@@ -366,6 +378,8 @@ check('GET /config 默认 translateEfforts 与 host 常量一致',
       features: { translate: { provider: 'pp', model: 'mm' } },
       translateEfforts: ['high', 'high', ' low ', null, 5, ''],
       mineruMode: 'local',
+      semanticAutoUpdate: true,
+      semanticAutoUpdateInterval: ' 90m ',
     },
   })
   check('POST /config → 200', p.statusCode === 200, `status=${p.statusCode} ${p.text.slice(0, 120)}`)
@@ -389,6 +403,9 @@ check('GET /config 默认 translateEfforts 与 host 常量一致',
   check('写入值：embeddingApiKeyEnv 已写入', written.embeddingApiKeyEnv === TEST_ENV_EMBED,
     JSON.stringify(written.embeddingApiKeyEnv))
   check('写入值：cloudUserID 已 trim', written.cloudUserID === '7654321', JSON.stringify(written.cloudUserID))
+  check('写入值：semanticAutoUpdateInterval 归一化为 1h30m',
+    written.semanticAutoUpdateInterval === '1h30m' && p.json?.config?.semanticAutoUpdateInterval === '1h30m',
+    JSON.stringify({ written: written.semanticAutoUpdateInterval, response: p.json?.config?.semanticAutoUpdateInterval }))
   check('写入值：旧明文 mineruCloudToken 被剥掉', written.mineruCloudToken === undefined,
     JSON.stringify(written.mineruCloudToken))
   check('写入值：旧明文 cloudApiKey 被剥掉', written.cloudApiKey === undefined,
@@ -432,6 +449,10 @@ check('GET /config 默认 translateEfforts 与 host 常量一致',
     ['mineruCloudToken 明文', { mineruCloudToken: 'x' }],
     ['cloudApiKey 明文', { cloudApiKey: 'x' }],
     ['mineruTokenEnv=数字', { mineruTokenEnv: 5 }],
+    ['semanticAutoUpdateInterval=无效', { semanticAutoUpdateInterval: '5x' }],
+    ['semanticAutoUpdateInterval=空', { semanticAutoUpdateInterval: '' }],
+    ['semanticAutoUpdateInterval=数字', { semanticAutoUpdateInterval: 5 }],
+    ['semanticAutoUpdateInterval=带垃圾', { semanticAutoUpdateInterval: '1h later' }],
     ['空对象', {}],
   ]
   for (const [label, body] of bad) {

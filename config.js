@@ -96,7 +96,7 @@ export const Config = z
       .description('允许永久删除（purge）Zotero 条目；默认关闭，优先用回收站。修改后需重启插件。')
       .default(false),
     toolDisclosure: z.union([z.const('eager'), z.const('on-demand')])
-      .description('工具披露方式：eager（默认，直接列出全部工具）或 on-demand（只先列出加载工具，模型按需加载到当前会话）。修改后需重载插件。')
+      .description('工具披露方式：eager（默认，直接列出全部工具）或 on-demand（只先列出加载工具，模型按需加载到当前会话）。按需选择按会话保存，在会话重新激活、插件重载或 DSH 重启后恢复。修改后需重载插件。')
       .default('eager'),
 
     /** 向量检索用的 embedding key：同样只存变量名，值放 .env。 */
@@ -123,8 +123,11 @@ export const Config = z
       .description('高级兼容项，设置页不提供：只读复用已有 Zoteus 索引的 sqlite 路径（留空则用自建索引）')
       .default(''),
     semanticAutoUpdate: z.boolean()
-      .description('每 5 分钟增量更新已建成的自建语义索引（默认关闭；不自动首次构建、不写 Zoteus 索引）')
+      .description('按设置的间隔增量更新已建成的自建语义索引（默认关闭；不自动首次构建、不写 Zoteus 索引）')
       .default(false),
+    semanticAutoUpdateInterval: z.string()
+      .description('自动更新检查间隔：如 1h、30m、2d，默认 1h；inf 表示只在启动后检查一次')
+      .default('1h'),
 
     /** 各功能的模型覆盖：`{ translate|explain|ask: { provider, model, reasoningEffort } }`。 */
     features: z.object({

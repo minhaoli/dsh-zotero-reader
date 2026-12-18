@@ -57,6 +57,97 @@ try {
     assert.equal(h.f.due.length, 0)
     assert.equal(await fs.stat(indexDbPath(h.settings.semanticIndexDir)).catch(() => null), null)
   })
+  await test('auto interval defaults to 1h; custom 30m and 30d are scheduled correctly', async () => {
+    assert.equal(AUTO_INTERVAL_MS, 3_600_000)
+    const hDefault = setup('cadence-default', () => items)
+    hDefault.updater.start()
+    const initial = hDefault.updater.status()
+    assert.equal(initial.interval, '1h')
+    assert.equal(initial.intervalMs, AUTO_INTERVAL_MS)
+    assert.equal(initial.once, false)
+    assert.equal(hDefault.f.due.length, 1)
+    hDefault.updater.stop()
+    assert.equal(hDefault.updater.status().nextRunAt, 0)
+    const hDefaultRun = setup('cadence-default-run', () => items)
+    await hDefaultRun.updater.run()
+    assert.equal(hDefaultRun.f.due.length, 1)
+    assert.equal(hDefaultRun.f.due[0].at - hDefaultRun.f.clock(), AUTO_INTERVAL_MS)
+    hDefaultRun.updater.stop()
+
+    const hCustom = setup('cadence-custom', () => items, { settings: { semanticAutoUpdateInterval: '30m' } })
+    await hCustom.updater.run()
+    assert.equal(hCustom.updater.status().interval, '30m')
+    assert.equal(hCustom.updater.status().intervalMs, 30 * 60 * 1000)
+    assert.equal(hCustom.f.due.length, 1)
+    assert.equal(hCustom.f.due[0].at - hCustom.f.clock(), 30 * 60 * 1000)
+    hCustom.updater.stop()
+
+    const hLong = setup('cadence-long', () => items, { settings: { semanticAutoUpdateInterval: '30d' } })
+    await hLong.updater.run()
+    assert.equal(hLong.updater.status().interval, '30d')
+    assert.equal(hLong.updater.status().intervalMs, 30 * 86_400_000)
+    assert.equal(hLong.f.due.length, 1)
+    assert.equal(hLong.f.due[0].at - hLong.f.clock(), 2_147_483_647)
+    hLong.f.tick(2_147_483_647)
+    hLong.f.due[0].fn()
+    assert.equal(hLong.f.due.length, 1)
+    assert.equal(hLong.f.due[0].at - hLong.f.clock(), 30 * 86_400_000 - 2_147_483_647)
+    hLong.updater.stop()
+  })
+  await test('inf runs a single startup check and never schedules another check or retry', async () => {
+    const lib = structuredClone(items)
+    const h = setup('inf-once', () => lib, { settings: { semanticAutoUpdateInterval: 'inf' } })
+    await manageIndex({
+      settings: { ...h.settings, semanticAutoUpdate: false }, dataDir: h.dir, args: { action: 'build' },
+      libraryProvider: async () => ({ items: lib }),
+      fetchImpl: async (url, init) => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: JSON.parse(init.body).input.map((_, i) => ({ index: i, embedding: [1, 0] })) }) }),
+    })
+    h.calls.length = 0
+    h.updater.start()
+    const initial = h.updater.status()
+    assert.equal(initial.once, true)
+    assert.equal(initial.interval, 'inf')
+    assert.equal(h.f.due.length, 1)
+    h.f.due[0].fn()
+    let settled = null
+    for (let i = 0; i < 400; i += 1) {
+      const s = h.updater.status()
+      if (!s.running && s.state !== 'checking') { settled = s; break }
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.ok(settled, JSON.stringify(h.updater.status()))
+    assert.equal(settled.state, 'idle')
+    assert.equal(settled.nextRunAt, 0)
+    assert.equal(h.f.due.length, 0)
+    assert.equal(h.calls.length, 0)
+    h.updater.stop()
+
+    const libErr = structuredClone(items)
+    const hErr = setup('inf-error', () => libErr, { settings: { semanticAutoUpdateInterval: 'INF' } })
+    await manageIndex({
+      settings: { ...hErr.settings, semanticAutoUpdate: false }, dataDir: hErr.dir, args: { action: 'build' },
+      libraryProvider: async () => ({ items: libErr }),
+      fetchImpl: async (url, init) => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: JSON.parse(init.body).input.map((_, i) => ({ index: i, embedding: [1, 0] })) }) }),
+    })
+    libErr.push({ itemKey: 'C', title: '新增失败条目' })
+    hErr.calls.length = 0
+    hErr.setResponse(async () => { throw new Error('offline failure') })
+    hErr.updater.start()
+    assert.equal(hErr.updater.status().interval, 'inf')
+    hErr.f.due[0].fn()
+    let failedStatus = null
+    for (let i = 0; i < 400; i += 1) {
+      const s = hErr.updater.status()
+      if (!s.running && s.state !== 'checking') { failedStatus = s; break }
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.ok(failedStatus, JSON.stringify(hErr.updater.status()))
+    assert.equal(failedStatus.state, 'error')
+    assert.equal(failedStatus.nextRunAt, 0)
+    assert.equal(hErr.f.due.length, 0)
+    assert.ok(hErr.calls.length >= 1)
+    hErr.updater.stop()
+  })
   await test('existing own index: startup runs, new/changed/deleted items and chunks update incrementally; unchanged does not embed', async () => {
     const lib = structuredClone(items)
     const h = setup('incremental', () => lib)
@@ -261,7 +352,28 @@ try {
     let route
     let stop
     const ctx = {
-      tools: { register() { registered++; return () => {} } },
+      get: () => undefined,
+      tools: {
+        guidanceTools: new Map(),
+        guidanceText: () => '',
+        register(tool) {
+          registered++
+          const section = tool?.guidance?.section
+          if (section) {
+            if (!this.guidanceTools.has(section)) this.guidanceTools.set(section, [])
+            this.guidanceTools.get(section).push(tool)
+          }
+          return () => {
+            registered = Math.max(0, registered - 1)
+            const group = this.guidanceTools.get(section)
+            if (group) {
+              const i = group.indexOf(tool)
+              if (i >= 0) group.splice(i, 1)
+              if (group.length === 0) this.guidanceTools.delete(section)
+            }
+          }
+        },
+      },
       on: () => () => {},
       effect(fn) { stop = fn() },
       inject(_deps, fn) { fn({ ...ctx, webServer: { register(options) { route = options.handler; return () => {} } } }) },
@@ -280,6 +392,8 @@ try {
     assert.equal(autoUpdate.running, false)
     assert.equal(autoUpdate.state, 'uninitialized')
     assert.equal(autoUpdate.nextRunAt > 0, true)
+    assert.equal(autoUpdate.interval, '1h')
+    assert.equal(autoUpdate.once, false)
     stop()
     await fs.rm(dir, { recursive: true, force: true })
   })

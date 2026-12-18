@@ -165,7 +165,7 @@
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.1`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
+等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.2`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
 
 ```json
 {
@@ -177,7 +177,7 @@ dsh plugin --profile web add dsh-zotero-reader
 
 升级到新版本：重跑同一条 `dsh plugin ...` 命令即可。也可以直接在 GitHub 上装（`add github:minhaoli/dsh-zotero-reader`），版本跟随 `main`；推荐优先用 npm 命令。
 
-> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.1`。
+> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.2`。
 
 ### 从本地目录开发
 
@@ -221,10 +221,11 @@ API key **只存环境变量名**，值放在 `~/.dsh/.env`（DSH 启动时加�
 | `embeddingModel` / `embeddingBaseUrl` / `embeddingBatchSize` | `BAAI/bge-m3` / `https://api.siliconflow.cn/v1` / `32` | 可选 | OpenAI 兼容 embedding 模型、接口地址、每批文本数 |
 | `semanticIndexDir` / `semanticIndexFulltext` | 空（插件数据目录下 `semantic-index`） / `false` | 可选 | 自建索引目录；是否同时嵌入 PDF 正文。更改模型、维度或索引位置后需重建 |
 | `semanticIndexPath` | 空 | 高级兼容 | 指向旧 Zoteus 索引文件做只读复用；设置页不再提供入口，留空以使用自建索引与迁移 |
-| `semanticAutoUpdate` | `false` | 可选 | 每 5 分钟对已建成的自建索引做增量更新；不会自动首次构建、重建或修改旧 Zoteus 索引，可能消耗额度 |
+| `semanticAutoUpdate` | `false` | 可选 | 按 `semanticAutoUpdateInterval` 对已建成的自建索引做后台增量更新（默认间隔 `1h`；计算和 SQLite 在专用 worker 线程，不阻塞主线程）；未变化内容只检查轻量摘要和指纹，不预载全文；不会自动首次构建、重建或修改旧 Zoteus 索引，可能消耗额度 |
+| `semanticAutoUpdateInterval` | `1h` | 可选（仅自动更新开启时生效） | 自动更新检查间隔：支持 `s` / `m` / `h` / `d` 组合（如 `30m`、`2h`、`1d`、`1h30m`，最小 `1s`）；`inf` 表示仅在启动后检查一次，不再定时。可在设置页「检查间隔」修改，保存并重载插件后生效 |
 | `features.translate` / `features.explain` | 空（跟随会话模型） | 可选 | 划词翻译 / 解释固定使用的 `provider` + `model`，可选 `reasoningEffort`；模型两项都填才生效。指定模型时，思考程度按该模型公布的档位选择；留空使用模型默认，不公布档位的模型会标注通用兜底。 |
 | `toolsAllowPermanentDelete` | `false` | 可选（危险） | 只控制是否允许插件调用 `zotero_delete_items`；只有实际调用且 `confirm:true` 才检查，当前版本仍拒绝永久清除并建议用回收站。不会清空缓存或设置；在 Zotero 客户端手动清空回收站仍可能永久删除 |
-| `toolDisclosure` | `eager` | 可选 | `eager` 直接列出全部工具；`on-demand` 先只提供 `zotero_load_tools`，模型按需把工具加载到当前会话，不影响其他会话；重载插件后生效 |
+| `toolDisclosure` | `eager` | 可选 | `eager` 直接列出全部工具；`on-demand` 先只提供 `zotero_load_tools`，模型按需把工具加载到当前会话，不影响其他会话；已加载选择按会话保存，宿主重建会话、插件重载或 DSH 重启后自动恢复；重载插件后生效 |
 
 
 ### 关于批注写入
@@ -241,6 +242,7 @@ API key **只存环境变量名**，值放在 `~/.dsh/.env`（DSH 启动时加�
 
 - 设置：写入当前 profile 的 `cordis.patch.yml`；`~/.dsh-zotero-reader/settings.json` 仅作旧版只读回退（保存一次后会被改名为 `.migrated-*`）
 - 缓存与批注授权：`~/.dsh-zotero-reader/`（`cache/` 等）
+- 按需披露的工具选择：插件数据目录下的 `tool-disclosure.json`，只记录会话 ID 和已加载工具名，不保存对话内容
 - 不会改动 Zotero 的数据库；写入一律经 Zotero 本地 API，由 Zotero 自己完成索引与同步
 
 ## 开发
@@ -260,7 +262,7 @@ node test/host-e2e.mjs         # 主机侧端到端（需要本机有 Zotero 库
 
 旧工具名已统一为：`search_zotero_library` → `zotero_search_items`，`read_zotero_paper` → `zotero_get_fulltext`，`ask_zotero_paper` → `zotero_ask_paper`。在对话里直接让助手使用新工具名即可。
 
-**工具可按需披露。** 在设置页「Zotero 工具权限」勾选「按需披露 Zotero 工具」（或设 `toolDisclosure: on-demand`）。模型最初只看到 `zotero_load_tools`，系统提示目录列出全部可用 Zotero 工具及一句话说明；模型需要时调用加载器，把工具加载到当前会话的 scoped 上下文，其他会话不受影响。已加载工具不会重复注册，插件卸载或会话结束时清理。默认 `eager` 直接列出全部工具；宿主不支持 scoped 工具接口时会记录警告并安全退回 `eager`，不影响阅读器。
+**工具可按需披露。** 在设置页「Zotero 工具权限」勾选「按需披露 Zotero 工具」（或设 `toolDisclosure: on-demand`）。模型最初只看到 `zotero_load_tools`，系统提示目录列出全部可用 Zotero 工具及一句话说明；模型调用加载器后，该工具注册到当前会话的 scoped 上下文，并从本会话的待加载目录隐藏，其他会话不受影响。已加载工具不会重复注册；选择按会话 ID 保存到插件数据目录的 `tool-disclosure.json`（只记录会话 ID 和工具名，不保存对话内容），宿主释放并重建 agent、插件重载或 DSH 重启后自动恢复。旧 agent 的 scoped 注册仍会释放，恢复的是原会话的选择。关闭按需披露后记录保留，重新开启时恢复。保存容量只淘汰未在运行的历史会话，仍存活的会话（即使超过 256 个）不会被逐出。失效名称或无效会话行会告警；读入有损坏的选择文件时只使用有效项、原文件保持不动，不自动重写，当前进程仍可加载工具并记住新选择（不覆盖坏文件，修复或移走后再保存）；普通写入失败同样不阻止加载。默认 `eager` 直接列出全部工具；宿主缺少按需披露所需的 scoped 工具或 guidance 机制时记录警告并安全退回 `eager`，不影响阅读器。
 
 ### 工具一览（31 个）
 
@@ -284,7 +286,7 @@ node test/host-e2e.mjs         # 主机侧端到端（需要本机有 Zotero 库
 
 **首次构建、增量更新与后台状态。** 首次构建和增量更新都需要在设置页确认，并显示调用 embedding、可能耗时和消耗额度的说明；构建在后台继续，离开页面不会取消。重启宿主会中断正在运行的任务，但已提交的批次会保留，再次构建或更新可从断点续建。`POST /zotero-reader/index` 接受 `build`、`update`、`migrate-legacy`，沿用宿主鉴权；迁移不需要 embedding key，构建与更新需要。
 
-**自动增量更新。** 在「语义检索与索引」勾选「自动增量更新自建索引」（或设 `semanticAutoUpdate: true`，默认关闭）并重载插件。启动时及之后每 5 分钟读取只读 Zotero 数据库快照，只嵌入新增或变化的内容并清理已删除条目；未变内容不调用 embedding。首次构建、重建、更改嵌入器或开启全文不会自动执行，需在设置页或对话里手动确认。只读复用的 Zoteus 索引永不自动更新；手动 `stop` 不会被自动撤销，`pause`/`resume` 也会暂停或恢复后台更新。自动运行失败后 1 分钟重试；`zotero_index action:"status"` 与设置接口的 `autoUpdate` 字段可查看状态。需要 embedding key；插件不直接写 Zotero 数据库或只读 Zoteus 索引，对自建索引的写入串行执行。
+**自动增量更新。** 在「语义检索与索引」勾选「自动增量更新自建索引」（或设 `semanticAutoUpdate: true`，默认关闭）并重载插件。启动时检查一次，之后按「检查间隔」`semanticAutoUpdateInterval` 周期检查，默认 1h；该字段也在设置页显示并可自定义，支持 `s` / `m` / `h` / `d` 组合（如 `30m`、`2h`、`1d`、`1h30m`，最小 `1s`）。填 `inf` 表示只在启动后检查一次，完成后不再安排下次检查，也不自动重试。每次检查读取只读 Zotero 数据库快照，只嵌入新增或变化的内容并清理已删除条目；未变内容只检查轻量摘要和 `item_state` 指纹，不读取全部段落正文，也不调用 embedding。索引计算、SQLite 读写和向量检索运行在专用 worker 线程，不阻塞 DSH 主线程；只对实际需要重嵌的条目懒加载旧段落。首次构建、重建、更改嵌入器或开启全文不会自动执行，需在设置页或对话里手动确认。只读复用的 Zoteus 索引永不自动更新；手动 `stop` 不会被自动撤销，`pause`/`resume` 也会暂停或恢复后台更新。有限间隔运行失败或遇到其他索引任务占用时，1 分钟后重试；`inf` 不重试。`zotero_index action:"status"` 与设置接口的 `autoUpdate` 字段可查看当前间隔、状态和下次检查时间。需要 embedding key；插件不直接写 Zotero 数据库或只读 Zoteus 索引，对自建索引的写入串行执行。
 
 ## npm 发布后自动同步 GitHub Release
 

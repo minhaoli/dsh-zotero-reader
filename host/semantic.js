@@ -19,6 +19,8 @@ import { pathToFileURL } from 'node:url'
 import { openConfiguredSnapshot, resolveAttachmentPath, detectZoteroDataDir } from './zotero.js'
 import { searchFulltext, enrichWithPages, readFtCache } from './fulltext.js'
 import { withIndexLock, CONTROL, controlOf } from './semantic-lock.js'
+import { requestSemanticWorker, sendSemanticWorkerControl } from './semantic-worker-client.js'
+import { DEFAULT_AUTO_UPDATE_INTERVAL, parseAutoUpdateInterval } from './semantic-interval.js'
 
 export const DEFAULT_EMBEDDING_MODEL = 'BAAI/bge-m3'
 export const DEFAULT_EMBEDDING_BASE_URL = 'https://api.siliconflow.cn/v1'
@@ -1110,66 +1112,82 @@ export async function semanticSearch(options = {}) {
   }
 
   const indexDir = resolveIndexDir(settings, resolvedDataDir)
-  const ownPath = indexDbPath(indexDir)
-  if (!fs.existsSync(ownPath)) {
-    return await unavailable({
-      requestedMode, notes: note,
-      reason: `自建索引不存在（${ownPath}）。${NOT_BUILT_NOTE}`,
-      keywordFallback: degrade,
-    })
-  }
-  let ownHandle = null
-  let ownError = ''
-  try { ownHandle = openReadonlyZoteusIndex(ownPath) } catch (e) { ownError = errorMessage(e) }
-  if (!ownHandle) {
-    return await unavailable({
-      requestedMode, notes: note,
-      reason: `自建索引无法读取（${ownError}），请调用 zotero_index action:"refresh" 重建`,
-      keywordFallback: degrade,
-    })
-  }
+  let ownInfo
   try {
-    if (ownHandle.countPassages() === 0) {
-      return await unavailable({
-        requestedMode, notes: note,
-        reason: `自建索引为空。${NOT_BUILT_NOTE}`,
-        keywordFallback: degrade,
-      })
-    }
-    const compat = validateZoteusMeta(ownHandle.meta, model, { baseUrl })
-    if (!compat.compatible) {
-      return await unavailable({
-        requestedMode, notes: note,
-        reason: `自建索引由 ${compat.embedderId || '未知嵌入器'} 建立，与当前嵌入器 ${currentEmbedderId} 不兼容（${compat.reason}）`,
-        keywordFallback: degrade,
-      })
-    }
-    let qvec
-    try {
-      qvec = await embedQueryVector(query, { apiKey, apiKeyEnv, model, baseUrl, fetchImpl, timeoutMs: options.timeoutMs })
-    } catch (e) {
-      return await unavailable({
-        requestedMode, notes: note,
-        reason: `查询向量生成失败（${errorMessage(e)}）`,
-        keywordFallback: degrade,
-      })
-    }
-    if (ownHandle.dim && ownHandle.dim !== qvec.length) {
-      return await unavailable({
-        requestedMode, notes: note,
-        reason: `自建索引维度（${ownHandle.dim}）与当前嵌入器返回的向量维度（${qvec.length}）不一致`,
-        keywordFallback: degrade,
-      })
-    }
-    // 段落级先取更宽的池（limit*4，至少 40，至多 200），条目去重后再交给融合
-    const hits = searchVectorPassages(ownHandle, qvec, { limit: Math.min(200, Math.max(limit * 4, 40)), fulltext })
-    const vectorResults = vectorResultsFromHits(hits, limit)
-    const extra = []
-    const results = await combineResults({ mode, vectorResults, kw, limit, logNote: (m) => extra.push(m) })
-    return finishSearch({ query, mode, results, requestedMode, note: mergeNotes(note, ...extra) })
-  } finally {
-    ownHandle.close()
+    ownInfo = await inspectOwnIndexAsync(indexDir)
+  } catch (e) {
+    return await unavailable({
+      requestedMode, notes: note,
+      reason: `自建索引无法读取（${errorMessage(e)}），请调用 zotero_index action:"refresh" 重建`,
+      keywordFallback: degrade,
+    })
   }
+  if (!ownInfo.exists) {
+    return await unavailable({
+      requestedMode, notes: note,
+      reason: `自建索引不存在（${indexDbPath(indexDir)}）。${NOT_BUILT_NOTE}`,
+      keywordFallback: degrade,
+    })
+  }
+  if (ownInfo.corrupt) {
+    return await unavailable({
+      requestedMode, notes: note,
+      reason: '自建索引无法读取（索引文件损坏），请调用 zotero_index action:"refresh" 重建',
+      keywordFallback: degrade,
+    })
+  }
+  if (Number(ownInfo.passages) === 0) {
+    return await unavailable({
+      requestedMode, notes: note,
+      reason: `自建索引为空。${NOT_BUILT_NOTE}`,
+      keywordFallback: degrade,
+    })
+  }
+  const compat = validateZoteusMeta({ embedderId: ownInfo.embedderId, dim: ownInfo.dim }, model, { baseUrl })
+  if (!compat.compatible) {
+    return await unavailable({
+      requestedMode, notes: note,
+      reason: `自建索引由 ${compat.embedderId || '未知嵌入器'} 建立，与当前嵌入器 ${currentEmbedderId} 不兼容（${compat.reason}）`,
+      keywordFallback: degrade,
+    })
+  }
+  let qvec
+  try {
+    qvec = await embedQueryVector(query, { apiKey, apiKeyEnv, model, baseUrl, fetchImpl, timeoutMs: options.timeoutMs })
+  } catch (e) {
+    return await unavailable({
+      requestedMode, notes: note,
+      reason: `查询向量生成失败（${errorMessage(e)}）`,
+      keywordFallback: degrade,
+    })
+  }
+  if (ownInfo.dim && ownInfo.dim !== qvec.length) {
+    return await unavailable({
+      requestedMode, notes: note,
+      reason: `自建索引维度（${ownInfo.dim}）与当前嵌入器返回的向量维度（${qvec.length}）不一致`,
+      keywordFallback: degrade,
+    })
+  }
+  // Read-only vector scan also runs off the main thread: it reads potentially
+  // tens of thousands of vector blobs and must not race worker writes through
+  // a main-thread immutable connection.
+  const searched = await requestSemanticWorker('searchOwn', {
+    indexDir,
+    queryVector: Array.from(qvec),
+    // 段落级先取更宽的池（limit*4，至少 40，至多 200），条目去重后再交给融合
+    options: { limit: Math.min(200, Math.max(limit * 4, 40)), fulltext },
+  })
+  if (!searched?.ok) {
+    return await unavailable({
+      requestedMode, notes: note,
+      reason: `自建索引无法读取（${searched?.error?.message ?? '未知错误'}），请调用 zotero_index action:"refresh" 重建`,
+      keywordFallback: degrade,
+    })
+  }
+  const vectorResults = vectorResultsFromHits(searched.hits ?? [], limit)
+  const extra = []
+  const results = await combineResults({ mode, vectorResults, kw, limit, logNote: (m) => extra.push(m) })
+  return finishSearch({ query, mode, results, requestedMode, note: mergeNotes(note, ...extra) })
 }
 
 /* --------------------------------------------------------- zotero_index 管理 */
@@ -1237,7 +1255,7 @@ export function inspectOwnIndex(indexDir) {
   try {
     const meta = handle.meta
     let items = 0
-    try { items = Number(handle.db.prepare('SELECT COUNT(DISTINCT item_key) AS c FROM passages').get()?.c ?? 0) } catch { items = 0 }
+    let passages = 0
     let fulltextPassages = 0
     let indexedPassages = 0
     let ownState = false
@@ -1246,15 +1264,35 @@ export function inspectOwnIndex(indexDir) {
       const tables = new Set(handle.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => String(r.name)))
       if (tables.has('item_state')) {
         ownState = true
-        indexedPassages = Number(handle.db.prepare('SELECT COUNT(*) AS c FROM passages WHERE vector IS NOT NULL AND length(vector) > 0').get()?.c ?? 0)
-        try { fulltextPassages = Number(handle.db.prepare("SELECT COUNT(*) AS c FROM passages WHERE source = 'fulltext'").get()?.c ?? 0) } catch { fulltextPassages = 0 }
+        // Overview reads are one aggregate scan instead of four full passes;
+        // this keeps status/inspection cheap enough for periodic worker checks.
+        try {
+          const row = handle.db.prepare(`SELECT COUNT(*) AS passages, COUNT(DISTINCT item_key) AS items,
+            COALESCE(SUM(CASE WHEN vector IS NOT NULL AND length(vector) > 0 THEN 1 ELSE 0 END), 0) AS indexed,
+            COALESCE(SUM(CASE WHEN source = 'fulltext' THEN 1 ELSE 0 END), 0) AS fulltext FROM passages`).get()
+          passages = Number(row?.passages ?? 0)
+          items = Number(row?.items ?? 0)
+          indexedPassages = Number(row?.indexed ?? 0)
+          fulltextPassages = Number(row?.fulltext ?? 0)
+        } catch {
+          indexedPassages = Number(handle.db.prepare('SELECT COUNT(*) AS c FROM passages WHERE vector IS NOT NULL AND length(vector) > 0').get()?.c ?? 0)
+          try { fulltextPassages = Number(handle.db.prepare("SELECT COUNT(*) AS c FROM passages WHERE source = 'fulltext'").get()?.c ?? 0) } catch { fulltextPassages = 0 }
+          try { items = Number(handle.db.prepare('SELECT COUNT(DISTINCT item_key) AS c FROM passages').get()?.c ?? 0) } catch { items = 0 }
+          passages = handle.countPassages()
+        }
+      } else {
+        try { items = Number(handle.db.prepare('SELECT COUNT(DISTINCT item_key) AS c FROM passages').get()?.c ?? 0) } catch { items = 0 }
+        passages = handle.countPassages()
       }
     } catch { /* 旧库没有这些列也不影响读取 */ }
+    if (!passages) {
+      try { passages = handle.countPassages() } catch { passages = 0 }
+    }
     // 只有带 item_state 表（本插件自建格式）且至少有一条向量、嵌入器与当前设置一致的库才算可用自建索引；
     // 旧 Zoteus 索引即使叫 index.sqlite 放在同一目录，也不能冒充自建索引。
     return {
       exists: true,
-      passages: handle.countPassages(),
+      passages,
       items,
       indexedPassages,
       fulltextPassages,
@@ -1268,6 +1306,15 @@ export function inspectOwnIndex(indexDir) {
   } finally {
     handle.close()
   }
+}
+
+/**
+ * Worker-backed read-only overview. Production status/config paths use this
+ * instead of the synchronous inspectOwnIndex above so SQLite scans never run
+ * on the DSH event loop.
+ */
+export async function inspectOwnIndexAsync(indexDir) {
+  return await requestSemanticWorker('inspect', { indexDir: String(indexDir ?? '') })
 }
 
 async function isPausedNow(indexDir, ctl) {
@@ -1286,7 +1333,7 @@ async function indexStatus({ settings, dataDir, autoStatus }) {
   const { model, indexDir } = statusPayload({ settings, dataDir })
   const ctl = CONTROL.get(indexDir)
   const st = await readState(indexDir)
-  const info = inspectOwnIndex(indexDir)
+  const info = await inspectOwnIndexAsync(indexDir)
   const paused = st.paused === true || ctl?.pause === true
   const stopped = st.stopped === true
   const auto = autoStatus?.() ?? {}
@@ -1310,11 +1357,11 @@ async function indexStatus({ settings, dataDir, autoStatus }) {
   return out
 }
 
-function librariesPayload({ settings, dataDir }) {
+async function librariesPayload({ settings, dataDir }) {
   const model = resolveModel(settings)
   const baseUrl = resolveBaseUrl(settings)
   const indexDir = resolveIndexDir(settings, dataDir)
-  const info = inspectOwnIndex(indexDir)
+  const info = await inspectOwnIndexAsync(indexDir)
   const local = {
     id: 'local', path: indexDir, readonly: false, exists: info.exists,
     passages: info.passages, items: info.items, embedderId: info.embedderId, dim: info.dim, fulltext: info.fulltext,
@@ -1349,7 +1396,7 @@ function librariesPayload({ settings, dataDir }) {
   return { action: 'libraries', indexDir, libraries }
 }
 
-async function runIndexing({ action, settings, cacheDir, dataDir, args, fetchImpl, libraryProvider, sleep, timeoutMs }) {
+export async function runIndexingCore({ action, settings, cacheDir, dataDir, args, fetchImpl, libraryProvider, sleep, timeoutMs, embedImpl, loadLibraryImpl }) {
   const model = resolveModel(settings)
   const baseUrl = resolveBaseUrl(settings)
   const embedderId = embedderIdentityOf(model, baseUrl)
@@ -1429,27 +1476,50 @@ async function runIndexing({ action, settings, cacheDir, dataDir, args, fetchImp
       await writeState(indexDir, { ...prevState, paused: ctl.pause === true, running: false, stopped, updatedAt: now() })
       return summarize({ stopped, paused: !stopped && ctl.pause === true })
     }
-    const { items, zoteroDataDir } = await loadZoteroItems({ settings, cacheDir, libraryProvider })
+    const loaded = typeof loadLibraryImpl === 'function'
+      ? await loadLibraryImpl({ settings, cacheDir })
+      : await loadZoteroItems({ settings, cacheDir, libraryProvider })
+    const { items, zoteroDataDir } = loaded
 
-    const existingByItem = new Map()
-    for (const r of db.prepare('SELECT id, item_key, title, text, source, length(vector) AS vl FROM passages').all()) {
-      const key = String(r.item_key ?? '')
-      let e = existingByItem.get(key)
-      if (!e) { e = { ids: new Map(), ftCount: 0, missingVector: false }; existingByItem.set(key, e) }
-      e.ids.set(String(r.id), { text: String(r.text ?? ''), vl: finiteOr(r.vl, 0) })
-      if (String(r.source ?? '') === 'fulltext') e.ftCount += 1
-      if (!(Number(r.vl) > 0)) e.missingVector = true
+    // Incremental planning only needs a lightweight per-item summary here.
+    // Passage ids/texts are loaded lazily below, only for items that actually
+    // have new or changed content to write; a no-op update never pulls the
+    // full passage text corpus into JS memory.
+    const existingSummary = new Map()
+    for (const r of db.prepare(`SELECT item_key AS itemKey, COUNT(*) AS cnt,
+      COALESCE(SUM(CASE WHEN vector IS NULL OR length(vector) = 0 THEN 1 ELSE 0 END), 0) AS missing,
+      COALESCE(SUM(CASE WHEN source = 'fulltext' THEN 1 ELSE 0 END), 0) AS ftCount
+      FROM passages GROUP BY item_key`).all()) {
+      existingSummary.set(String(r.itemKey ?? ''), {
+        count: finiteOr(r.cnt, 0),
+        missingVector: finiteOr(r.missing, 0) > 0,
+        ftCount: finiteOr(r.ftCount, 0),
+      })
     }
     const storedPrints = new Map()
     for (const r of db.prepare('SELECT item_key, fingerprint FROM item_state').all()) {
       storedPrints.set(String(r.item_key), String(r.fingerprint ?? ''))
+    }
+    const existingRowsByItem = new Map()
+    const getExistingRows = (itemKey) => {
+      let rows = existingRowsByItem.get(itemKey)
+      if (!rows) {
+        rows = { ids: new Map(), ftCount: 0, missingVector: false }
+        for (const r of db.prepare('SELECT id, text, source, length(vector) AS vl FROM passages WHERE item_key = ?').all(itemKey)) {
+          rows.ids.set(String(r.id), { text: String(r.text ?? ''), vl: finiteOr(r.vl, 0) })
+          if (String(r.source ?? '') === 'fulltext') rows.ftCount += 1
+          if (!(Number(r.vl) > 0)) rows.missingVector = true
+        }
+        existingRowsByItem.set(itemKey, rows)
+      }
+      return rows
     }
 
     // 清理 Zotero 里已不存在的条目
     const currentKeys = new Set(items.map((it) => it.itemKey))
     const removedKeys = new Set()
     for (const k of storedPrints.keys()) if (!currentKeys.has(k)) removedKeys.add(k)
-    for (const k of existingByItem.keys()) if (!currentKeys.has(k)) removedKeys.add(k)
+    for (const k of existingSummary.keys()) if (!currentKeys.has(k)) removedKeys.add(k)
     if (removedKeys.size > 0) {
       const delS = db.prepare('DELETE FROM item_state WHERE item_key = ?')
       db.exec('BEGIN')
@@ -1457,7 +1527,7 @@ async function runIndexing({ action, settings, cacheDir, dataDir, args, fetchImp
         for (const k of removedKeys) { deletePassagesOfItem.run(k); delS.run(k) }
         db.exec('COMMIT')
       } catch (e) { try { db.exec('ROLLBACK') } catch { /* ignore */ } throw e }
-      for (const k of removedKeys) { storedPrints.delete(k); existingByItem.delete(k) }
+      for (const k of removedKeys) { storedPrints.delete(k); existingSummary.delete(k); existingRowsByItem.delete(k) }
       removedItems = removedKeys.size
     }
 
@@ -1479,7 +1549,10 @@ async function runIndexing({ action, settings, cacheDir, dataDir, args, fetchImp
     const embedBatch = async (batch) => {
       if (batch.length === 0) return true
       if (!(await checkGate())) return false
-      const vectors = await embedTexts(batch.map((b) => b.passage.text), { apiKey, apiKeyEnv, model, baseUrl, fetchImpl, batchSize, sleep, timeoutMs })
+      const input = batch.map((b) => b.passage.text)
+      const vectors = typeof embedImpl === 'function'
+        ? await embedImpl(input)
+        : await embedTexts(input, { apiKey, apiKeyEnv, model, baseUrl, fetchImpl, batchSize, sleep, timeoutMs })
       if (vectors.length !== batch.length) throw new Error('Embedding 服务返回的向量数量与请求不一致。')
       const vecDim = vectors[0]?.length ?? 0
       if (!vecDim) throw new Error('Embedding 服务返回了空向量。')
@@ -1526,7 +1599,7 @@ async function runIndexing({ action, settings, cacheDir, dataDir, args, fetchImp
       if (ctl.stop) { stopped = true; break }
       if (await isPausedNow(indexDir, ctl)) { paused = true; break }
 
-      const existing = existingByItem.get(item.itemKey)
+      const summary = existingSummary.get(item.itemKey)
       const metaText = metadataTextOf(item)
       const metaHash = sha1Short(metaText)
       const storedFp = storedPrints.get(item.itemKey) ?? ''
@@ -1534,9 +1607,9 @@ async function runIndexing({ action, settings, cacheDir, dataDir, args, fetchImp
       const storedMeta = bar >= 0 ? storedFp.slice(0, bar) : ''
       const storedFt = bar >= 0 ? storedFp.slice(bar + 1) : ''
       const hasAttachment = Boolean(item.attachmentKey || item.pdfPath || typeof item.fulltext === 'string')
-      const isNew = !storedFp || !existing || existing.missingVector
+      const isNew = !storedFp || !summary || summary.missingVector
       const metaChanged = storedFp ? storedMeta !== metaHash : true
-      const ftPending = effectiveFulltext && hasAttachment && (storedFt === 'ft:skipped' || storedFt === 'ft:none') && ((existing?.ftCount ?? 0) === 0)
+      const ftPending = effectiveFulltext && hasAttachment && (storedFt === 'ft:skipped' || storedFt === 'ft:none') && ((summary?.ftCount ?? 0) === 0)
       if (!isNew && !metaChanged && !ftPending) { skippedItems += 1; continue }
 
       if (limit > 0 && plannedItems >= limit) break
@@ -1563,6 +1636,7 @@ async function runIndexing({ action, settings, cacheDir, dataDir, args, fetchImp
       }
       if (!isNew && !metaChanged && storedFp === newFp) { processedItems += 1; continue }
 
+      const existingRows = getExistingRows(item.itemKey)
       const title = item.title || '(无标题)'
       const desired = [{ id: `${item.itemKey}#meta`, itemKey: item.itemKey, title, text: metaText, source: 'metadata' }]
       if (effectiveFulltext && ftText) {
@@ -1573,13 +1647,13 @@ async function runIndexing({ action, settings, cacheDir, dataDir, args, fetchImp
       }
       const desiredById = new Map(desired.map((d) => [d.id, d]))
       // 删除不再需要的 / 文本已变化的旧段落
-      for (const [id, old] of (existing?.ids ?? new Map())) {
+      for (const [id, old] of existingRows.ids) {
         const d = desiredById.get(id)
         if (!d || d.text !== old.text) deletePassage.run(id)
       }
       const pending = []
       for (const d of desired) {
-        const old = existing?.ids.get(d.id)
+        const old = existingRows.ids.get(d.id)
         if (old && old.text === d.text && old.vl > 0) continue
         pending.push(d)
       }
@@ -1643,9 +1717,13 @@ export async function manageIndex(options = {}) {
   const action = allowed.includes(args?.action) ? args.action : 'status'
   const resolvedDataDir = resolveDataDir(dataDir)
   const indexDir = resolveIndexDir(settings, resolvedDataDir)
+  const parsedInterval = parseAutoUpdateInterval(settings?.semanticAutoUpdateInterval ?? DEFAULT_AUTO_UPDATE_INTERVAL)
+  const intervalMeta = parsedInterval.ok
+    ? { interval: parsedInterval.value, intervalMs: parsedInterval.intervalMs, once: parsedInterval.once }
+    : { interval: DEFAULT_AUTO_UPDATE_INTERVAL, intervalMs: 3_600_000, once: false }
 
   const withAuto = (status) => settings.semanticAutoUpdate === true && status.action !== 'stop'
-    ? { ...status, autoUpdate: options.autoStatus?.() ?? { enabled: true, indexDir, state: 'unavailable', running: false, nextRunAt: 0 } }
+    ? { ...status, autoUpdate: options.autoStatus?.() ?? { enabled: true, indexDir, state: 'unavailable', running: false, nextRunAt: 0, ...intervalMeta } }
     : status
   if (action === 'status') {
     const status = options.autoStatus
@@ -1653,13 +1731,16 @@ export async function manageIndex(options = {}) {
       : await indexStatus({ settings, dataDir: resolvedDataDir })
     return withAuto(status)
   }
-  if (action === 'libraries') return librariesPayload({ settings, dataDir: resolvedDataDir })
+  if (action === 'libraries') return await librariesPayload({ settings, dataDir: resolvedDataDir })
   if (action === 'pause' || action === 'stop' || action === 'resume') {
     const ctl = controlOf(indexDir)
     const nowIso = new Date().toISOString()
     if (action === 'pause') ctl.pause = true
     else if (action === 'resume') { ctl.pause = false; ctl.stop = false }
     else ctl.stop = true
+    // The job and its node:sqlite connection live in the worker; notify its
+    // process-local control state immediately, in addition to state.json.
+    sendSemanticWorkerControl(indexDir, ctl)
     const prev = await readState(indexDir)
     await writeState(indexDir, { ...prev, paused: ctl.pause === true, ...(action === 'stop' && !ctl.running ? { stopped: true, running: false } : {}), updatedAt: nowIso })
     if (ctl.running) {
@@ -1672,6 +1753,60 @@ export async function manageIndex(options = {}) {
   }
 
   return withIndexLock(indexDir, async () => {
-  return withAuto(await runIndexing({ action, settings, cacheDir, dataDir: resolvedDataDir, args, fetchImpl, libraryProvider, sleep, timeoutMs }))
+    const ctl = controlOf(indexDir)
+    if (action === 'build' || action === 'update') ctl.stop = false
+    ctl.pause = false
+    ctl.running = true
+    ctl.active = true
+    // Only non-secret settings cross to the worker. Embedding network calls
+    // run back on the host event loop via RPC, so fetch stubs/abort timers and
+    // credentials never enter the worker.
+    const workerSettings = {
+      embeddingApiKey: String(settings?.embeddingApiKey ?? '').trim() ? '__host_rpc__' : '',
+      embeddingApiKeyEnv: settings?.embeddingApiKeyEnv,
+      embeddingModel: settings?.embeddingModel,
+      embeddingBaseUrl: settings?.embeddingBaseUrl,
+      embeddingBatchSize: settings?.embeddingBatchSize,
+      semanticIndexDir: settings?.semanticIndexDir,
+      semanticIndexFulltext: settings?.semanticIndexFulltext,
+      semanticAutoUpdate: settings?.semanticAutoUpdate,
+      semanticAutoUpdateInterval: settings?.semanticAutoUpdateInterval,
+      zoteroDataDir: settings?.zoteroDataDir,
+    }
+    try {
+      const result = await requestSemanticWorker('manage', {
+        settings: workerSettings,
+        cacheDir,
+        dataDir: resolvedDataDir,
+        args,
+        useHostLibrary: typeof libraryProvider === 'function',
+        timeoutMs,
+      }, async (method, payload) => {
+        if (method === 'embed') {
+          const texts = Array.isArray(payload?.texts) ? payload.texts.map((t) => String(t ?? '')) : []
+          const apiKey = String(settings?.embeddingApiKey ?? '').trim()
+          const apiKeyEnv = String(settings?.embeddingApiKeyEnv ?? '').trim() || 'SILICONFLOW_API_KEY'
+          return await embedTexts(texts, {
+            apiKey,
+            apiKeyEnv,
+            model: resolveModel(settings),
+            baseUrl: resolveBaseUrl(settings),
+            fetchImpl,
+            batchSize: clampInt(settings?.embeddingBatchSize, 1, 256, 32),
+            sleep,
+            timeoutMs,
+          })
+        }
+        if (method === 'loadLibrary') {
+          return await loadZoteroItems({ settings, cacheDir, libraryProvider })
+        }
+        throw new Error(`未知的语义索引后台请求：${String(method)}`)
+      })
+      return withAuto(result)
+    } finally {
+      ctl.running = false
+      ctl.active = false
+      sendSemanticWorkerControl(indexDir, ctl)
+    }
   })
 }

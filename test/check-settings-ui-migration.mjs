@@ -429,6 +429,8 @@ const disclosureBox0 = checkboxByLabel('cfgToolDisclosure')
 check('semanticIndexFulltext 默认 false，为 checkbox', Boolean(fulltextBox0) && fulltextBox0.props.type === 'checkbox' && fulltextBox0.props.checked === false)
 const autoBox0 = checkboxByLabel('cfgSemanticAutoUpdate')
 check('semanticAutoUpdate 默认关闭，勾选会按布尔提交', Boolean(autoBox0) && autoBox0.props.checked === false && autoBox0.props.type === 'checkbox')
+const intervalInput0 = findAll(rendered, (n) => n.type === 'input' && n.props.placeholder === 'cfgSemanticAutoUpdateIntervalPlaceholder')[0]
+check('semanticAutoUpdateInterval 默认 1h 且设置页有输入框', Boolean(intervalInput0) && intervalInput0.props.value === '1h', JSON.stringify(intervalInput0?.props?.value))
 check('按需披露默认关闭（eager），为 checkbox', Boolean(disclosureBox0) && disclosureBox0.props.type === 'checkbox' && disclosureBox0.props.checked === false)
 check('toolsAllowPermanentDelete 默认 false，为 checkbox（在 Zotero 工具权限区，不再有高级选项分栏）',
   Boolean(permBox0) && permBox0.props.type === 'checkbox' && permBox0.props.checked === false
@@ -473,7 +475,7 @@ check('旧的常驻大段说明已移除（分区描述与帮助段落不直接�
 check('问号提示带焦点与无障碍属性，气泡内承载说明文本',
   tips().length >= 10 && tips().every((n) => n.props.tabIndex === 0 && n.props.role === 'note' && typeof n.props['aria-label'] === 'string' && n.props['aria-label'].length > 0
     && findAll(n, (x) => hasClass(x, 'zr-cfg-tip-bubble') && x.props.role === 'tooltip' && textOf(x) === n.props['aria-label']).length === 1))
-for (const key of ['cfgEmbeddingModelHint', 'cfgEmbeddingBaseUrlHint', 'cfgEmbeddingBatchHint', 'cfgIndexDirOverrideHint', 'cfgDataDirHint', 'cfgSemanticIndexFulltextHint', 'cfgSemanticAutoUpdateHint', 'cfgModelsHint', 'cfgEffortHint']) {
+for (const key of ['cfgEmbeddingModelHint', 'cfgEmbeddingBaseUrlHint', 'cfgEmbeddingBatchHint', 'cfgIndexDirOverrideHint', 'cfgDataDirHint', 'cfgSemanticIndexFulltextHint', 'cfgSemanticAutoUpdateHint', 'cfgSemanticAutoUpdateIntervalHint', 'cfgModelsHint', 'cfgEffortHint']) {
   check(`说明 ${key} 收起在问号提示中`, tips().some((n) => textOf(n).includes(key)))
 }
 check('设置页左上角有返回会话按钮（带左箭头、提示与可访问文本）', (() => {
@@ -506,6 +508,9 @@ fire(checkboxByLabel('cfgSemanticIndexFulltext'), 'onChange', { target: { checke
 await settle()
 fire(checkboxByLabel('cfgSemanticAutoUpdate'), 'onChange', { target: { checked: true } })
 await settle()
+const intervalInput1 = findAll(rendered, (n) => n.type === 'input' && n.props.placeholder === 'cfgSemanticAutoUpdateIntervalPlaceholder')[0]
+fire(intervalInput1, 'onChange', { target: { value: ' 30m ' } })
+await settle()
 fire(checkboxByLabel('cfgToolsAllowPermanentDelete'), 'onChange', { target: { checked: true } })
 await settle()
 fire(checkboxByLabel('cfgToolDisclosure'), 'onChange', { target: { checked: true } })
@@ -523,6 +528,7 @@ if (body1) {
   check('payload：semanticIndexDir 已 trim 保存绝对路径', body1.semanticIndexDir === 'D:/zotero-index', String(body1.semanticIndexDir))
   check('payload：semanticIndexFulltext 为布尔 true', body1.semanticIndexFulltext === true)
   check('payload：semanticAutoUpdate 为布尔 true', body1.semanticAutoUpdate === true)
+  check('payload：semanticAutoUpdateInterval 已 trim 提交', body1.semanticAutoUpdateInterval === '30m', String(body1.semanticAutoUpdateInterval))
   check('payload：toolsAllowPermanentDelete 为布尔 true', body1.toolsAllowPermanentDelete === true)
   check('payload：toolDisclosure 开启后为 on-demand 字符串', body1.toolDisclosure === 'on-demand', String(body1.toolDisclosure))
   check('payload 保留旧字段（既有字段不丢失，缺省项由表单默认补齐）', body1.zoteroDataDir === 'D:/Zotero' && body1.dataDir === '' && body1.mineruMode === 'none'
@@ -583,6 +589,9 @@ fire(checkboxByLabel('cfgSemanticIndexFulltext'), 'onChange', { target: { checke
 await settle()
 fire(checkboxByLabel('cfgSemanticAutoUpdate'), 'onChange', { target: { checked: false } })
 await settle()
+const intervalInput2 = findAll(rendered, (n) => n.type === 'input' && n.props.placeholder === 'cfgSemanticAutoUpdateIntervalPlaceholder')[0]
+fire(intervalInput2, 'onChange', { target: { value: ' inf ' } })
+await settle()
 fire(checkboxByLabel('cfgToolsAllowPermanentDelete'), 'onChange', { target: { checked: false } })
 await settle()
 fire(checkboxByLabel('cfgToolDisclosure'), 'onChange', { target: { checked: false } })
@@ -592,6 +601,7 @@ await settle()
 const body2 = postedBodies[0]
 check('关闭开关后提交布尔 false', Boolean(body2) && body2.semanticIndexFulltext === false && body2.toolsAllowPermanentDelete === false)
 check('自动更新关闭后提交布尔 false', Boolean(body2) && body2.semanticAutoUpdate === false)
+check('自定义检查间隔 inf 随保存提交', Boolean(body2) && body2.semanticAutoUpdateInterval === 'inf', String(body2?.semanticAutoUpdateInterval))
 check('按需披露关闭后提交 eager 字符串', Boolean(body2) && body2.toolDisclosure === 'eager', String(body2?.toolDisclosure))
 check('改过的 embedding 环境变量名 trim 后提交', Boolean(body2) && body2.embeddingApiKeyEnv === 'MY_EMBED_KEY')
 

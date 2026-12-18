@@ -1,13 +1,13 @@
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import {
-  manageIndex, resolveDataDir, resolveIndexDir, indexDbPath,
-  embedderIdentityOf, resolveModel, resolveBaseUrl, validateZoteusMeta,
+  manageIndex, resolveDataDir, resolveIndexDir,
+  inspectOwnIndexAsync, resolveModel, resolveBaseUrl, validateZoteusMeta,
 } from './semantic.js'
 import { indexLockDir, withIndexLock, controlOf } from './semantic-lock.js'
+import { DEFAULT_AUTO_UPDATE_INTERVAL, parseAutoUpdateInterval } from './semantic-interval.js'
 
-export const AUTO_INTERVAL_MS = 300000
+export const AUTO_INTERVAL_MS = 60 * 60 * 1000
 export const AUTO_RETRY_MS = 60000
 const MAX_TIMER_MS = 2_147_483_647
 
@@ -60,21 +60,17 @@ async function acquireLease(lockDir, timeoutMs, clock) {
   }
 }
 
-function checkOwnIndex(indexDir, settings) {
-  const dbPath = indexDbPath(indexDir)
-  let db
+async function checkOwnIndex(indexDir, settings) {
   try {
-    db = new DatabaseSync(dbPath, { readOnly: true })
-    const meta = Object.fromEntries(db.prepare('SELECT key, value FROM meta').all().map((r) => [r.key, r.value]))
-    const count = Number(db.prepare('SELECT COUNT(*) AS n FROM passages').get().n)
-    if (count === 0) return { skip: 'empty' }
-    const compat = validateZoteusMeta(meta, resolveModel(settings), { baseUrl: resolveBaseUrl(settings) })
+    const info = await inspectOwnIndexAsync(indexDir)
+    if (!info.exists) return { skip: 'uninitialized' }
+    if (info.corrupt) return { skip: 'unavailable', reason: '自建索引文件无法读取' }
+    if (Number(info.passages) === 0) return { skip: 'empty' }
+    const compat = validateZoteusMeta({ embedderId: info.embedderId, dim: info.dim }, resolveModel(settings), { baseUrl: resolveBaseUrl(settings) })
     if (!compat.compatible) return { skip: 'incompatible', reason: compat.reason }
     return {}
   } catch (e) {
     return { skip: 'unavailable', reason: textOf(e) }
-  } finally {
-    try { db?.close() } catch { /* ignore */ }
   }
 }
 
@@ -90,6 +86,10 @@ export function createAutoUpdater({
   const resolvedDataDir = resolveDataDir(dataDir)
   const indexDir = resolveIndexDir(settings, resolvedDataDir)
   const lockDir = indexLockDir(indexDir)
+  const parsedPolicy = parseAutoUpdateInterval(settings?.semanticAutoUpdateInterval ?? DEFAULT_AUTO_UPDATE_INTERVAL)
+  const intervalPolicy = parsedPolicy.ok ? parsedPolicy : parseAutoUpdateInterval(DEFAULT_AUTO_UPDATE_INTERVAL)
+  const onceOnly = intervalPolicy.once === true
+  const intervalMs = onceOnly ? 0 : intervalPolicy.intervalMs
   let running = false
   let activeRun = null
   let stopped = false
@@ -108,17 +108,27 @@ export function createAutoUpdater({
     }
     if (!ownGeneration()) return
     nextRunAt = at
-    const delayMs = Math.max(1, Math.min(MAX_TIMER_MS, at - clock()))
+    const remaining = Math.max(1, at - clock())
+    if (remaining > MAX_TIMER_MS) {
+      // setTimeout accepts at most 2^31-1 ms; re-arm until the target time
+      // instead of firing an extra update early for very long intervals.
+      ownTimer = timers.setTimeout(() => {
+        if (ownGeneration()) schedule(at)
+        else ownTimer = null
+      }, MAX_TIMER_MS)
+      ownTimer?.unref?.()
+      return
+    }
     const timeoutFn = () => {
       const promise = run()
       timerPromise = promise
       promise.catch((e) => {
         set({ state: 'error', error: '定时更新失败：' + textOf(e) })
         log(e)
-        schedule(clock() + AUTO_RETRY_MS)
+        if (!onceOnly) schedule(clock() + AUTO_RETRY_MS)
       }).finally(() => { if (timerPromise === promise) timerPromise = null })
     }
-    ownTimer = timers.setTimeout(timeoutFn, delayMs)
+    ownTimer = timers.setTimeout(timeoutFn, remaining)
     ownTimer?.unref?.()
   }
 
@@ -139,6 +149,7 @@ export function createAutoUpdater({
     running = true
     set({ state: 'checking', error: '', deferred: false })
     let retry = false
+    let nextDelay = intervalMs
     try {
       const result = await withIndexLock(indexDir, async () => {
         if (started && !ownGeneration()) return { action: 'update', stopped: true }
@@ -153,7 +164,7 @@ export function createAutoUpdater({
           if (status.paused || status.stopped || status.stale || !status.exists) {
             return { ...status, skipped: status.paused ? 'paused' : status.stopped ? 'stopped' : status.stale ? 'incompatible' : 'uninitialized' }
           }
-          const info = checkOwnIndex(indexDir, settings)
+          const info = await checkOwnIndex(indexDir, settings)
           if (info.skip) return { ...status, skipped: info.skip, reason: info.reason }
           set({ lastAttemptAt: new Date(clock()).toISOString() })
           let result = await manageIndex({
@@ -173,7 +184,7 @@ export function createAutoUpdater({
       if (started && !ownGeneration()) return result
       if (result.skipped === 'locked') {
         // Do not spin while a manual build or another plugin generation holds the lease.
-        schedule(clock() + AUTO_RETRY_MS)
+        nextDelay = AUTO_RETRY_MS
         return result
       }
       if (result.stopped) set({ state: 'stopped' })
@@ -186,10 +197,14 @@ export function createAutoUpdater({
         set({ state: 'error', error: '定时更新失败：' + textOf(e) })
         log(e)
         retry = true
+        nextDelay = AUTO_RETRY_MS
       }
       return { action: 'update', error: textOf(e), skipped: 'error' }
     } finally {
-      if (ownGeneration()) schedule(clock() + (retry ? AUTO_RETRY_MS : AUTO_INTERVAL_MS))
+      if (ownGeneration()) {
+        if (onceOnly) nextRunAt = 0
+        else schedule(clock() + (retry ? AUTO_RETRY_MS : nextDelay))
+      }
       running = false
     }
   }
@@ -206,6 +221,7 @@ export function createAutoUpdater({
     stopped = true
     if (ownTimer) timers.clearTimeout(ownTimer)
     ownTimer = null
+    nextRunAt = 0
     if (running) set({ state: 'stopping' })
     if (activeRun) void activeRun.finally(() => {
       if (running) return
@@ -223,7 +239,11 @@ export function createAutoUpdater({
 
   function status() {
     const { state, ...fields } = health
-    return { enabled: true, indexDir, state: state === 'starting' ? 'idle' : state, running, nextRunAt, ...fields }
+    return {
+      enabled: true, indexDir, state: state === 'starting' ? 'idle' : state,
+      running, nextRunAt, interval: intervalPolicy.value, intervalMs, once: onceOnly,
+      ...fields,
+    }
   }
 
   return { start, stop, run, status }
