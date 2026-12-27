@@ -166,7 +166,7 @@
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.3`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
+等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.4`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
 
 ```json
 {
@@ -178,7 +178,7 @@ dsh plugin --profile web add dsh-zotero-reader
 
 升级到新版本：重跑同一条 `dsh plugin ...` 命令即可。也可以直接在 GitHub 上装（`add github:minhaoli/dsh-zotero-reader`），版本跟随 `main`；推荐优先用 npm 命令。
 
-> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.3`。
+> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.4`。
 
 ### 从本地目录开发
 
@@ -354,6 +354,6 @@ SOFTWARE.
 
 ## License
 
-本插件采用 [MIT-NC](LICENSE) 许可证：在 MIT 许可基础上附加非商业使用限制，禁止用于商业目的；学术研究、教学和其他非商业用途允许使用。第三方组件仍遵循各自许可证。
+本插件采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)。它对未被排除的各方提供 MIT 式的使用、修改、分发和商业使用许可，但明确排除 Anthropic, PBC 及其关联方（包括 Claude 及由其控制的自动化系统），并保留针对这些排除方的全部权利。这是 source-available 许可证，不是 OSI 开源许可证，也不是非商业使用限制。许可证原文来自 [the-shop/mitnc](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE)。第三方组件仍遵循各自许可证。
 
 本插件在运行时使用 [pdf.js](https://github.com/mozilla/pdf.js)（Apache-2.0，作为 `pdfjs-dist` 依赖由 npm 安装，不随本仓库分发）。

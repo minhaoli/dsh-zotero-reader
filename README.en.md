@@ -166,7 +166,7 @@ The plugin is published on npm as `dsh-zotero-reader`. Install it with DSH's own
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.2.3`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
+The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.2.4`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
 
 ```json
 {
@@ -358,6 +358,6 @@ SOFTWARE.
 
 ## License
 
-This plugin is licensed under [MIT-NC](LICENSE): the MIT License with a non-commercial restriction. Commercial use is prohibited; academic research, teaching and other non-commercial use are permitted. Third-party components remain under their respective licenses.
+This plugin is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). It grants MIT-style rights to use, modify, distribute and commercially use the work to everyone except the defined Excluded Parties, including Anthropic, PBC and its Affiliates (including Claude and automated systems controlled by them), and reserves all rights against them. This is a source-available license, not an OSI open-source license, and it is not a non-commercial restriction. The license text comes from [the-shop/mitnc](https://github.com/the-shop/mitnc/blob/main/versions/MITNC-1.0/LICENSE). Third-party components remain under their respective licenses.
 
 At runtime this plugin uses [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0), installed by npm as the `pdfjs-dist` dependency and not redistributed in this repository.
