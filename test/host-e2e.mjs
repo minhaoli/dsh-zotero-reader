@@ -168,9 +168,11 @@ const searchOut = await searchTool.execute({ query: 'efficient coding', limit: 3
 check('zotero_search_items 能搜到结果', (searchOut.items?.length ?? 0) > 0, `total=${searchOut.total}`)
 
 const readTool = registered.tools.find((t) => t.name === 'zotero_get_fulltext')
-const readOut = await readTool.execute({ itemKey: key, query: 'efficient coding' })
-check('zotero_get_fulltext 返回带页码片段', (readOut.matches?.length ?? 0) > 0,
-  `matches=${readOut.matches?.length} firstPage=${readOut.matches?.[0]?.page}`)
+// 取当前 PDF 第一页真实出现的一个单词做 query，避免依赖某个固定论文排在第一位的库顺序。
+const probeWord = (pageJson.text ?? '').match(/[A-Za-z]{5,}/)?.[0] ?? 'the'
+const readOut = await readTool.execute({ itemKey: key, query: probeWord })
+check('zotero_get_fulltext 按词查询返回带页码片段', (readOut.matches?.length ?? 0) > 0,
+  `query=${probeWord} matches=${readOut.matches?.length} firstPage=${readOut.matches?.[0]?.page}`)
 
 const askTool = registered.tools.find((t) => t.name === 'zotero_ask_paper')
 const askOut = await askTool.execute({ itemKey: key, question: 'What is efficient coding?' })

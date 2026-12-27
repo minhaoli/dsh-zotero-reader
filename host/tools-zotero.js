@@ -33,6 +33,10 @@ function metaLine(item) {
   return [item.authors?.slice(0, 3).join(', '), item.year, item.publication].filter(Boolean).join(' · ')
 }
 
+function sessionIdOf(exec) {
+  return exec?.sessionId ?? exec?.agent?.id ?? exec?.agent?.session?.id ?? exec?.agentId ?? ''
+}
+
 /* ============================================================ 本地只读 */
 
 export function createReadTools({ settings, cacheDir, hooks = {} }) {
@@ -59,6 +63,7 @@ export function createReadTools({ settings, cacheDir, hooks = {} }) {
       description:
         '搜索或列出本机 Zotero 文献库里的条目，返回带 itemKey 的条目摘要。用户让你找文献、问「我库里有没有 X」「有哪些讲 Y 的论文」时用它。'
         + '数据来自 Zotero 本地库本身（不是联网搜索），只返回用户真正收藏的文献。'
+        + '它搜索整个文献库，命中不会进入「本次已读」；如果用户限定在本次对话已经读过的文章里找，不要用本工具，改用 zotero_search_read_items。'
         + '支持 q / qmode / itemType / tag / collectionKey / since / sort / direction / start / limit / top / includeTrashed。'
         + ZKEY,
       parameters: {
@@ -83,14 +88,71 @@ export function createReadTools({ settings, cacheDir, hooks = {} }) {
           return textOut(`在 Zotero 库里找到 ${v.total} 条，显示第 ${v.start + 1}–${v.start + v.items.length} 条：\n${lines.join('\n')}`)
         },
       },
+      execute: wrap(async (args) => read.searchItems({ settings, cacheDir, args })),
+    }),
+
+    defineTool({
+      name: 'zotero_search_read_items',
+      host: 'independent',
+      description:
+        '只搜索或列出当前对话里已经阅读过的 Zotero 文章（本次已读）：包括在右侧栏打开过 PDF 的文章，以及助手用 zotero_get_fulltext / zotero_ask_paper / zotero_pdf_images 实际读取过的文章。'
+        + '范围仅限当前会话的已读记录，不会搜索整个 Zotero 文献库，也不会命中本次对话之外的文章；普通 zotero_search_items / zotero_semantic_search 的搜索命中不会加入这里。'
+        + '用户说「在本次搜索范围内找」「从本次对话读过的文章里找」「已读文章有哪些」时用本工具，不要用 zotero_search_items 代替。'
+        + '支持 q（只在这批已读文章内按关键词过滤，留空则列出全部已读）和 limit（默认 50，最多 200）。' + ZKEY,
+      parameters: {
+        q: { type: 'string', description: '只在当前对话已读的文章里过滤：匹配标题、作者、年份、期刊、专题（多个词是 AND）。留空返回全部已读。' },
+        limit: { type: 'integer', description: '返回条数，默认 50，最多 200。', minimum: 1, maximum: 200 },
+      },
+      output: {
+        schema: { type: 'object', properties: {} },
+        render: (_a, v) => {
+          if (v.items.length === 0) {
+            return textOut(v.q
+              ? `本次对话已读的文章里没有匹配「${v.q}」的条目。`
+              : '本次对话还没有已读的 Zotero 文章。先在右侧栏打开一篇 PDF，或让助手读取全文/问答/看图；普通的 zotero_search_items 搜索命中不会加入已读列表。')
+          }
+          const lines = v.items.map((item) => {
+            const when = item.readAt ? ` · 阅读于 ${new Date(item.readAt).toISOString().replace('T', ' ').slice(0, 16)} UTC` : ''
+            return `- [${item.title}](zotero://${item.key})${metaLine(item) ? ` — ${metaLine(item)}` : ''}${when}`
+          })
+          return textOut(`本次对话已读 ${v.total} 篇${v.q ? `（匹配「${v.q}」）` : ''}，显示 ${v.items.length} 篇：\n${lines.join('\n')}`)
+        },
+      },
       execute: wrap(async (args, exec) => {
-        const out = await read.searchItems({ settings, cacheDir, args })
-        // 记进本会话「本次搜索」清单：只在带关键词搜索时记录（与旧 search_zotero_library 的行为一致）
-        if (String(args.q ?? args.query ?? '').trim()) {
-        const sessionId = exec?.sessionId ?? exec?.agent?.id ?? exec?.agent?.session?.id ?? exec?.agentId
-          hooks.onHits?.(sessionId, out.items.map((i) => i.key))
+        const sessionId = sessionIdOf(exec)
+        if (!sessionId) throw new Error('zotero_search_read_items 只能在会话内调用（缺少当前 agent 上下文）')
+        const records = (await hooks.readItems?.(sessionId)) ?? []
+        const q = String(args.q ?? '').trim()
+        if (records.length === 0) return { total: 0, items: [], q }
+        if (typeof hooks.library !== 'function') throw new Error('读取 Zotero 文献库失败：缺少 library 提供者')
+        const lib = await hooks.library()
+        const byKey = new Map((lib.items ?? []).map((item) => [item.itemKey, item]))
+        const terms = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+        let items = records
+          .map((record) => {
+            const item = byKey.get(record.key)
+            if (!item) return null
+            return {
+              key: item.itemKey,
+              title: item.title,
+              authors: (item.creators ?? []).slice(0, 4),
+              year: item.year,
+              publication: item.publication,
+              collections: item.collections ?? [],
+              dateAdded: item.dateAdded ?? '',
+              readAt: record.readAt ?? null,
+            }
+          })
+          .filter(Boolean)
+        if (terms.length > 0) {
+          items = items.filter((item) => {
+            const hay = `${item.title} ${item.publication} ${item.authors.join(' ')} ${item.collections.join(' ')} ${item.year}`.toLowerCase()
+            return terms.every((term) => hay.includes(term))
+          })
         }
-        return out
+        items.sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0))
+        const limit = Math.min(200, Math.max(1, Math.trunc(Number(args.limit)) || 50))
+        return { total: items.length, items: items.slice(0, limit), q }
       }),
     }),
 

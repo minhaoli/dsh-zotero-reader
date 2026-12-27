@@ -23,9 +23,9 @@ This plugin lets the assistant read PDFs straight out of your Zotero library, ke
 
 | Feature | Notes |
 |---|---|
-| Library tools (31) | Unified `zotero_*` tools for local search/fulltext, semantic search, annotations/cloud metadata, export/citation and scholarly lookup; see “Library tools” |
+| Library tools (32) | Unified `zotero_*` tools for local search/fulltext, read-only session search, semantic search, annotations/cloud metadata, export/citation and scholarly lookup; see “Library tools” |
 | Sidebar reader | pdf.js rendering with zoom, page jump, continuous scroll |
-| Library browsing | Grouped along your Zotero collection tree; searchable, sortable and refreshable; plus the "Opened PDFs" and "Found here" views |
+| Library browsing | Grouped along your Zotero collection tree; searchable, sortable and refreshable; plus the "Opened PDFs" and "Read here" views |
 | Page-accurate Q&A | Passages come from the text layer, so page numbers are real; page references in answers are clickable |
 | Outline | Headings detected by font size (more reliable than line length or word lists); click to jump |
 | Selection actions | Translate / explain / ask / highlight / underline / note |
@@ -36,7 +36,9 @@ This plugin lets the assistant read PDFs straight out of your Zotero library, ke
 
 ## Interface guide
 
-The "Zotero" tab in the right sidebar has three tabs at the top: **Library / Opened PDFs / Found here**. (The Chinese UI labels them 全部文献库 / Zotero PDF / 本次搜索, as in the screenshots.) This guide covers the controls in three parts: the library, the PDF reader toolbar, and Found here.
+The "Zotero" tab in the right sidebar has three tabs at the top: **Library / Opened PDFs / Read here**. (The Chinese UI labels them 全部文献库 / Zotero PDF / 本次已读.) This guide covers the controls in three parts: the library, the PDF reader toolbar, and Read here.
+
+> The screenshots below were taken before the rename; the third tab was then labelled 本次搜索 and is now 本次已读. This text describes the current behaviour.
 
 ### The library (Library tab)
 
@@ -48,7 +50,7 @@ Use it to see which Zotero papers have a readable PDF, find them by collection, 
 
 - **Library** (全部文献库): browses every paper in the library that has a PDF, grouped along your Zotero collection tree. Search, sorting, and reload live here (and the rest of this section is about this tab).
 - **Opened PDFs** (labelled Zotero PDF in Chinese): collects the PDFs opened in this conversation. Click a title chip to switch to that paper, or its ✕ to close it. When nothing has been opened yet it says "No PDF opened yet. Pick one in the Zotero tab and it shows up here."
-- **Found here** (本次搜索): shows only the papers the assistant found in this conversation — see "Found here" below.
+- **Read here** (本次已读): shows only the papers actually read in this conversation — see "Read here" below.
 
 **Search box: filter papers by keyword**
 
@@ -139,24 +141,23 @@ Translate and Explain are the only two model actions here; they work on the sele
 
 ![Hover preview: with the pointer resting on an in-PDF link that points to a figure, a rounded preview window floats beside the page and shows the paper's figure with its four labelled boxes; the window overlays the body text and scrolls on its own](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/link-hover-preview.png)
 
-### Found here (`本次搜索`)
+### Read here (`本次已读`)
 
-Found here answers: **which papers did the assistant find for me in this conversation?** It lists only papers that the assistant's Zotero searches actually hit in the current conversation; papers you opened by hand that no search matched are not included. Records are isolated per conversation — another conversation has its own list.
+Read here answers: **which papers have I actually read in this conversation?** It lists only papers that were genuinely read in the current conversation: a PDF opened in the right sidebar, or a paper whose full text was read by `zotero_get_fulltext`, `zotero_ask_paper`, `zotero_pdf_images`, or `zotero_fulltext get`. Hits from ordinary searches (`zotero_search_items`, `zotero_semantic_search`) never enter this list, so unrelated matches are not mixed in. Records are isolated per conversation and survive restarts; the legacy `searched.json` search-hit file is not migrated into read history.
 
-![Found here: among the three top tabs 本次搜索 is highlighted; the toolbar on the right shows Remove records and the ⇅ sort icon; below is the list of papers found by the assistant's searches in this conversation, each row with title and authors, year, and journal](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/session-search.png)
+![Read here: the third tab is active; the toolbar on the right has Remove records and the sort icon; below are papers actually read in this conversation, each with title, authors, year and journal](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/session-search.png)
 
-- **Empty state**: when no Zotero search has been run in this conversation yet, it shows "No Zotero papers searched in this conversation yet." (Chinese UI: 这次对话还没搜过 Zotero 文献。让 AI 搜一下，命中的文章会出现在这里。) Ask the assistant to search, and the hits will be listed here; click an entry to open it for reading.
-- **Sorting**: the same `⇅` icon sits at the far right of the toolbar, right after the "Remove records" button. It sorts by Title / Author / Year / Journal / Date added / Search time; clicking the active field switches between ascending `↑` and descending `↓`, and "Clear sorting" appears at the bottom once a field is chosen. It shares the same field and direction choice with the Library tab. **Search time** is when the assistant's search hit the paper in this conversation and put it on this list: descending puts the most recently found papers first, and older records without a timestamp sink to the bottom.
-- **No search box and no separate refresh button**: this tab's toolbar holds only "Remove records" and the sort icon `⇅`. The list is read again every time you switch to Found here, and it reloads automatically after you remove records — there is no refresh button to look for.
+- **Empty state**: when nothing has been read yet, it explains that opening a PDF in the sidebar or having the assistant read full text / ask / view figures will add papers here. Click an entry to open it for reading.
+- **Sorting**: the same `⇅` icon sits at the far right of the toolbar, right after "Remove records". It sorts by Title / Author / Year / Journal / Date added / Read time; clicking the active field switches between ascending `↑` and descending `↓`, and "Clear sorting" appears at the bottom once a field is chosen. **Read time** is the most recent time you actually read the paper: descending puts recently read papers first, and older records without a timestamp sink to the bottom.
+- **This session and read papers only**: to search within this list in chat, have the assistant call `zotero_search_read_items` (use `q` to filter only read papers and `limit` to cap results). Ordinary `zotero_search_items` still searches the whole library and no longer adds anything to this list.
 
 **Removing records: clears this list only, never the Zotero library**
 
 1. Click "Remove records" (移除记录) in the toolbar to enter selection mode: every entry gets a checkbox on the left, and the toolbar turns into "Select all", the remove button, and "Cancel".
 2. Tick the records you want to remove one by one, or click "Select all". In selection mode clicking a whole row also toggles its checkbox instead of opening the PDF.
-3. Click "Remove from this search (N)" to confirm; N is the number of ticked records. While working the button reads "Removing…", and when it finishes the list reloads automatically. Removing everything returns to the empty state; clicking "Cancel" midway leaves selection mode without deleting anything.
+3. Click "Remove from read list (N)" (从本次已读移除) to confirm; N is the number of ticked records. While working the button reads "Removing…", and when it finishes the list reloads automatically. Removing everything returns to the empty state; clicking "Cancel" midway leaves selection mode without deleting anything.
 
-> **Removing only clears the record from this "Found here" list; it does not delete the paper from your Zotero library.** The Zotero item, its PDF attachment, and your highlights and annotations in Zotero all stay untouched and can still be opened from Library or from Zotero itself — only the "this conversation found it" record is removed. If the assistant finds the same paper again later in the conversation, it will reappear here.
-
+> **Removing only clears the record from this Read here list; it does not delete the paper from your Zotero library.** The Zotero item, its PDF attachment, and your highlights and annotations all stay untouched and can still be opened from Library or from Zotero itself. Opening or reading the same paper again later will add it back.
 ## Install
 
 The plugin is published on npm as `dsh-zotero-reader`. Install it with DSH's own plugin command, replacing `web` with the profile you actually use (the desktop app usually uses `desktop`):
@@ -165,7 +166,7 @@ The plugin is published on npm as `dsh-zotero-reader`. Install it with DSH's own
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.2.2`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
+The equivalent explicit form is `dsh plugin --profile web add dsh-zotero-reader@latest`; to pin a version write `dsh-zotero-reader@0.2.3`. This installs the plugin and its dependency (`pdfjs-dist`) into that profile's `node_modules`. The command forwards its arguments to pnpm, so it does not register the bundle for you — add the package name to the same profile's `package.json`:
 
 ```json
 {
@@ -214,7 +215,7 @@ Credential rules:
 | Key | Default | Required? | Meaning |
 |---|---|---|---|
 | `zoteroDataDir` | auto-detected | usually not; only if auto-detection fails | Zotero data directory (contains `zotero.sqlite`) |
-| `dataDir` | empty (uses `~/.dsh-zotero-reader`) | optional | Plugin storage root for parsed PDF caches, search history, annotation authorization and the default semantic index; usually leave empty, changing it does not migrate existing data |
+| `dataDir` | empty (uses `~/.dsh-zotero-reader`) | optional | Plugin storage root for parsed PDF caches, read history, annotation authorization and the default semantic index; usually leave empty, changing it does not migrate existing data |
 | `mineruMode` | `none` | optional | Scanned-PDF / garbled-formula enhancement: `none` / `local` / `cloud`, off by default |
 | `mineruLocalUrl` | `http://127.0.0.1:8000` | only for `local` | Local MinerU service URL |
 | `mineruTokenEnv` | `MINERU_API_TOKEN` | only for `cloud` | **Environment variable name** holding the MinerU token |
@@ -250,6 +251,7 @@ Reading existing annotations has none of these requirements: it uses a database 
 - Settings: written to the current profile's `cordis.patch.yml`; `~/.dsh-zotero-reader/settings.json` is only a legacy read-only fallback (renamed to `.migrated-*` after the first save)
 - Cache and annotation authorization: `~/.dsh-zotero-reader/` (`cache/` etc.)
 - On-demand tool selections: `tool-disclosure.json` under the plugin data directory, storing only conversation IDs and loaded tool names, never conversation content
+- Read history: `read-items.json` / `read-at.json` under the plugin data directory, storing only per-session read item keys and last-read timestamps, never paper text
 - The Zotero database is never modified directly; writes go through the local API so Zotero handles indexing and sync itself
 
 ## Development
@@ -292,11 +294,11 @@ The `zotero_*` tools were migrated from [Zoteus](https://github.com/oscardvs/zot
 
 **Semantic indexes can update incrementally in the background.** In “Semantic search and index” enable “Automatically update the own index” (or set `semanticAutoUpdate: true`, off by default) and reload the plugin. It checks once at startup and then repeats at the configured “Check interval” `semanticAutoUpdateInterval`, default 1h. This field is shown in Settings and accepts combinations of `s` / `m` / `h` / `d` (for example `30m`, `2h`, `1d`, `1h30m`; minimum `1s`). Set `inf` to check once after startup and then schedule no further check or automatic retry. Each check reads a read-only Zotero database snapshot, embeds only new or changed metadata and full-text passages, and removes deleted items. Unchanged runs inspect only lightweight per-item summaries and `item_state` fingerprints, never load all passage text, and make no embedding request. Index calculations, SQLite reads/writes and vector search run in a dedicated worker thread so the DSH host event loop stays responsive; old passages are loaded lazily only for items that actually need re-embedding. Use `zotero_index` `build`/`refresh` explicitly for the initial build, enabling full text, or changing embedder. Read-only reused Zoteus indexes are never updated; a manual `stop` is not automatically undone. `pause`/`resume` also control the background updater. Failed finite-interval runs and runs deferred by another index task retry after 1 minute; `inf` does not retry. `zotero_index action:"status"` and the `autoUpdate` field of the settings endpoint expose the current interval, status and next check time. An embedding key is required. The plugin does not write Zotero's database or a read-only Zoteus index directly, and never runs concurrent writes to its own index.
 
-Old names were unified: `search_zotero_library` → `zotero_search_items`, `read_zotero_paper` → `zotero_get_fulltext`, `ask_zotero_paper` → `zotero_ask_paper`. Ask the model in conversation to use them.
+Old names were unified: `search_zotero_library` → `zotero_search_items`, `read_zotero_paper` → `zotero_get_fulltext`, `ask_zotero_paper` → `zotero_ask_paper`. For papers already read in the current conversation, ask the model to use `zotero_search_read_items` instead of `zotero_search_items`.
 
 | Group | Tools | Purpose |
 |---|---|---|
-| Local reads and app interface (8) | `zotero_whoami` / `zotero_search_items` / `zotero_get_item` / `zotero_list_collections` / `zotero_list_tags` / `zotero_saved_searches` / `zotero_schema` / `zotero_sync` | Read the personal-library SQLite snapshot; search by keyword, type, exact tag, collection (including children), since, sorting and paging. saved_searches create/delete uses the cloud and needs write access; sync only maps local versions; zotero_schema queries the Zotero item field model |
+| Local reads and app interface (9) | `zotero_whoami` / `zotero_search_items` / `zotero_search_read_items` / `zotero_get_item` / `zotero_list_collections` / `zotero_list_tags` / `zotero_saved_searches` / `zotero_schema` / `zotero_sync` | Read the personal-library SQLite snapshot; search by keyword, type, exact tag, collection (including children), since, sorting and paging. `zotero_search_items` searches the whole library without adding read history; `zotero_search_read_items` searches only papers read in this conversation (optional `q`, `limit`). saved_searches create/delete uses the cloud and needs write access; sync only maps local versions; zotero_schema queries the Zotero item field model |
 | Full text and reading (4) | `zotero_fulltext` / `zotero_get_fulltext` / `zotero_pdf_images` / `zotero_ask_paper` | Zotero extracted-text cache (get/since with paging); PDF text with query, page_range and outline; render pages to PNG or list embedded figures; page-grounded Q&A |
 | Annotations (1) | `zotero_annotate` | add/delete highlight, underline or note; local Zotero 10+ preferred with cloud fallback only when the local channel is absent; text-to-rect lookup or manual rects. No image annotations |
 | Cloud metadata writes (9) | `zotero_create_items` / `zotero_update_item` / `zotero_trash_items` / `zotero_delete_items` / `zotero_merge_items` / `zotero_manage_collections` / `zotero_manage_tags` / `zotero_tag_audit` / `zotero_attachment` | Writable `ZOTERO_API_KEY` needed for writes (tag_audit, attachment and list actions are read-only); personal-library metadata only, no attachment upload/download and no Zotero file-storage quota. delete is disabled and conservatively refused; merge previews children and refuses execution when children exist (resolve in Zotero desktop); attachment only lists local metadata |
@@ -356,6 +358,6 @@ SOFTWARE.
 
 ## License
 
-[MIT](LICENSE).
+This plugin is licensed under [MIT-NC](LICENSE): the MIT License with a non-commercial restriction. Commercial use is prohibited; academic research, teaching and other non-commercial use are permitted. Third-party components remain under their respective licenses.
 
 At runtime this plugin uses [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0), installed by npm as the `pdfjs-dist` dependency and not redistributed in this repository.

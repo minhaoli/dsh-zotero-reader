@@ -383,7 +383,7 @@ try {
     assert.equal(typeof stop, 'function')
     const response = { status: 0, chunks: [], writeHead(code) { this.status = code }, end(chunk) { if (chunk) this.chunks.push(Buffer.from(chunk)) } }
     await route({ method: 'GET', url: '/zotero-reader/config', headers: {} }, response, {})
-    await new Promise((r) => setTimeout(r, 50))
+    for (let i = 0; i < 150 && response.status === 0; i += 1) await new Promise((r) => setTimeout(r, 20))
     assert.equal(response.status, 200)
     const { config, autoUpdate } = JSON.parse(Buffer.concat(response.chunks).toString())
     assert.equal(config.toolDisclosure, 'on-demand')

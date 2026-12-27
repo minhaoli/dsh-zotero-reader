@@ -1,9 +1,9 @@
 {
   "name": "dsh-zotero-reader",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Zotero 伴读：在 DSH 里直接读你 Zotero 库里的 PDF——右侧栏看原文，问答带可点页码，划词翻译或解释，高亮与批注还能写回 Zotero。",
   "type": "module",
-  "license": "MIT",
+  "license": "MIT-NC",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -23,7 +23,9 @@
     "README.en.md",
     "CHANGELOG.md",
     "THIRD-PARTY-NOTICES.md",
-    "docs"
+    "docs",
+    "!docs/images/setting1.png",
+    "!docs/images/setting2.png"
   ],
   "dsh": {
     "bundle": {
@@ -58,6 +60,6 @@
     "paper-reader"
   ],
   "engines": {
-    "dsh": ">=0.2.1 <0.4.0-0"
+    "dsh": ">=0.2.1 <0.5.0-0"
   }
 }

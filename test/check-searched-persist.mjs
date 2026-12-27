@@ -1,52 +1,43 @@
 /**
- * 验证搜索记录的分会话隔离与落盘/回读。
- * 直接操作 dataDir 下的 searched.json，不依赖宿主会话。
+ * 验证已读记录的分会话隔离与落盘/回读（只使用临时目录，绝不写用户数据目录）。
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const dataDir = path.join(os.homedir(), '.dsh-zotero-reader')
-const file = path.join(dataDir, 'searched.json')
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zr-read-persist-'))
+const file = path.join(dataDir, 'read-items.json')
 
-console.log('=== 目标文件 ===')
-console.log(' ', file)
-
-/**
- * 复刻 index.js 里的三个关键函数，验证语义。
- */
 function normalizeSessionId(value) {
   const raw = String(value ?? '').trim()
   if (!raw) return ''
   return raw.replace(/^session-/, '')
 }
 
-// 模拟两个会话
-const searched = new Map()
-function onHits(sessionId, keys) {
+// 与 host 侧 recordRead 相同的数据形态：{ sessionId: [itemKey...] }，首次记入顺序去重
+const readItems = new Map()
+function recordRead(sessionId, keys) {
   const id = normalizeSessionId(sessionId)
   if (!id || keys.length === 0) return
-  const list = searched.get(id) ?? []
-  for (const key of keys) if (!list.includes(key)) list.push(key)
-  searched.set(id, list)
+  const list = readItems.get(id) ?? []
+  for (const key of keys) {
+    const normalized = String(key).toUpperCase()
+    if (!list.includes(normalized)) list.push(normalized)
+  }
+  readItems.set(id, list)
 }
 function persist() {
   fs.mkdirSync(dataDir, { recursive: true })
   const obj = {}
-  for (const [id, list] of searched) obj[id] = list
+  for (const [id, list] of readItems) obj[id] = list
   fs.writeFileSync(file, JSON.stringify(obj, null, 2), 'utf8')
 }
 
-// 会话 A 搜两次，会话 B 搜一次；注意 A 用带前缀的 id，B 不带 —— 验证归一化
-onHits('session-aaaa-1111', ['KEYA1', 'KEYA2'])
-onHits('session-aaaa-1111', ['KEYA2', 'KEYA3'])   // 去重
-onHits('bbbb-2222', ['KEYB1'])
+recordRead('session-AAAA0001', ['KEYA0001', 'KEYA0002'])
+recordRead('session-AAAA0001', ['KEYA0002', 'KEYA0003'])
+recordRead('BBBB0002', ['KEYB0001'])
 persist()
 
-console.log('\n=== 落盘内容 ===')
-console.log(fs.readFileSync(file, 'utf8'))
-
-// 回读
 const reparsed = new Map()
 try {
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -57,21 +48,21 @@ try {
   console.log('回读失败:', e.message)
 }
 
-console.log('=== 断言 ===')
-const A = reparsed.get('aaaa-1111')
-const B = reparsed.get('bbbb-2222')
+const A = reparsed.get('AAAA0001')
+const B = reparsed.get('BBBB0002')
 const checks = [
   ['会话A 拿到 3 条（去重后）', A?.length === 3],
-  ['会话A 内容正确', JSON.stringify(A) === JSON.stringify(['KEYA1', 'KEYA2', 'KEYA3'])],
-  ['会话B 只有自己的 1 条', JSON.stringify(B) === JSON.stringify(['KEYB1'])],
-  ['会话A 看不到 B 的记录', !A?.includes('KEYB1')],
-  ['会话B 看不到 A 的记录', !B?.includes('KEYA1')],
-  ['带 session- 前缀被归一化', reparsed.has('aaaa-1111') && !reparsed.has('session-aaaa-1111')],
+  ['会话A 内容正确', JSON.stringify(A) === JSON.stringify(['KEYA0001', 'KEYA0002', 'KEYA0003'])],
+  ['会话B 只有自己的 1 条', JSON.stringify(B) === JSON.stringify(['KEYB0001'])],
+  ['会话A 看不到 B 的记录', !A?.includes('KEYB0001')],
+  ['会话B 看不到 A 的记录', !B?.includes('KEYA0001')],
+  ['带 session- 前缀被归一化', reparsed.has('AAAA0001') && !reparsed.has('session-AAAA0001')],
 ]
 let ok = true
 for (const [label, pass] of checks) {
   if (!pass) ok = false
   console.log(`  ${pass ? 'PASS' : 'FAIL'}  ${label}`)
 }
+try { fs.rmSync(dataDir, { recursive: true, force: true }) } catch { /* 清理失败不影响结论 */ }
 console.log('\n' + (ok ? 'ISOLATION + PERSISTENCE OK' : 'SOMETHING WRONG'))
 process.exit(ok ? 0 : 1)

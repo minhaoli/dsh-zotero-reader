@@ -475,6 +475,33 @@ check('旧的常驻大段说明已移除（分区描述与帮助段落不直接�
 check('问号提示带焦点与无障碍属性，气泡内承载说明文本',
   tips().length >= 10 && tips().every((n) => n.props.tabIndex === 0 && n.props.role === 'note' && typeof n.props['aria-label'] === 'string' && n.props['aria-label'].length > 0
     && findAll(n, (x) => hasClass(x, 'zr-cfg-tip-bubble') && x.props.role === 'tooltip' && textOf(x) === n.props['aria-label']).length === 1))
+check('问号气泡使用视口 fixed 定位并监听悬停与键盘聚焦',
+  /\.zr-cfg-tip-bubble\{display:none;position:fixed;left:8px;top:8px;z-index:80;/.test(clientSrc)
+  && tips().every((n) => typeof n.props.onMouseEnter === 'function' && typeof n.props.onFocus === 'function'))
+{
+  const tipNode = tips().find((n) => textOf(n).includes('cfgToolDisclosureHint'))
+  const previousWidth = window.innerWidth
+  const previousHeight = window.innerHeight
+  window.innerWidth = 800
+  window.innerHeight = 700
+  const bubble = { style: { display: '', visibility: '' }, getBoundingClientRect: () => ({ left: 0, top: 0, right: 320, bottom: 100, width: 320, height: 100 }) }
+  const hostAt = (left, top) => ({
+    querySelector: (selector) => (selector === '.zr-cfg-tip-bubble' ? bubble : null),
+    getBoundingClientRect: () => ({ left, top, right: left + 15, bottom: top + 15, width: 15, height: 15 }),
+  })
+  tipNode?.props.onMouseEnter?.({ currentTarget: hostAt(500, 620) })
+  check('底部问号气泡空间不足时翻到上方并横向夹在视口内',
+    Boolean(tipNode) && bubble.style.top === '514px' && bubble.style.left === '472px'
+    && bubble.style.display === '' && bubble.style.visibility === '',
+    JSON.stringify(bubble.style))
+  tipNode?.props.onFocus?.({ currentTarget: hostAt(50, 100) })
+  check('顶部问号气泡默认显示在下方并与触发点左对齐',
+    bubble.style.top === '121px' && bubble.style.left === '50px',
+    JSON.stringify(bubble.style))
+  window.innerWidth = previousWidth
+  if (previousHeight === undefined) delete window.innerHeight
+  else window.innerHeight = previousHeight
+}
 for (const key of ['cfgEmbeddingModelHint', 'cfgEmbeddingBaseUrlHint', 'cfgEmbeddingBatchHint', 'cfgIndexDirOverrideHint', 'cfgDataDirHint', 'cfgSemanticIndexFulltextHint', 'cfgSemanticAutoUpdateHint', 'cfgSemanticAutoUpdateIntervalHint', 'cfgModelsHint', 'cfgEffortHint']) {
   check(`说明 ${key} 收起在问号提示中`, tips().some((n) => textOf(n).includes(key)))
 }

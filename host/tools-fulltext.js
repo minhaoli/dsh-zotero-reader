@@ -67,7 +67,11 @@ async function ftCacheOf(settings, cacheDir, itemKey) {
   } finally { try { db.close() } catch { /* ignore */ } }
 }
 
-export function createFulltextTools({ settings, cacheDir, findItem, documentOf }) {
+export function createFulltextTools({ settings, cacheDir, findItem, documentOf, hooks = {} }) {
+  const markRead = (exec, itemKey) => {
+    const sessionId = exec?.sessionId ?? exec?.agent?.id ?? exec?.agent?.session?.id ?? exec?.agentId ?? ''
+    if (sessionId && itemKey) hooks.onRead?.(sessionId, itemKey)
+  }
   return [
     defineTool({
       name: 'zotero_fulltext',
@@ -87,7 +91,7 @@ export function createFulltextTools({ settings, cacheDir, findItem, documentOf }
           ? textOut(`自版本 ${v.since} 以来全文有变化的附件：共 ${v.total ?? v.attachments.length} 条，显示 ${v.offset + 1}–${v.offset + v.attachments.length}${v.hasMore ? '（还有更多，用 offset 继续）' : ''}：\n` + (v.attachments.length === 0 ? '（无）' : v.attachments.map((a) => `- ${a.attachmentKey} ${a.title ?? ''}（v${a.version}，${a.indexedPages ?? '?'}/${a.totalPages ?? '?'} 页）`).join('\n')))
           : (v.text ? textOut(`《${v.title ?? v.itemKey}》全文缓存（${v.chars} 字符${v.truncated ? `，已截断为前 ${v.maxChars}` : ''}）：\n\n${v.text}`) : textOut(`《${v.title ?? v.itemKey}》没有可用的全文缓存（附件可能在 Zotero 里还没索引过）。`)),
       },
-      execute: wrap('读取 Zotero 全文缓存失败', async (args) => {
+      execute: wrap('读取 Zotero 全文缓存失败', async (args, exec) => {
         if (args.action === 'since') {
           const { db, dataDir } = await openConfiguredSnapshot(settings, cacheDir)
           try {
@@ -111,6 +115,7 @@ export function createFulltextTools({ settings, cacheDir, findItem, documentOf }
         if (!row.text) return { action: 'get', itemKey: row.itemKey, title: row.title ?? '', chars: 0, text: '', truncated: false }
         if (args.maxChars !== undefined && (!Number.isFinite(Number(args.maxChars)) || Number(args.maxChars) < 200)) throw new Error('maxChars 必须是不小于 200 的数字')
         const maxChars = Math.min(100000, Math.trunc(Number(args.maxChars) || 8000))
+        markRead(exec, row.itemKey)
         return { action: 'get', itemKey: row.itemKey, title: row.title ?? '', chars: row.text.length, maxChars, truncated: row.text.length > maxChars, text: row.text.slice(0, maxChars) }
       }),
     }),
@@ -142,9 +147,10 @@ export function createFulltextTools({ settings, cacheDir, findItem, documentOf }
           return textOut(`${head}\n\n` + v.pages.map((p) => `【${pageWord(approx).replace('N', String(p.page))}】${p.text}`).join('\n\n') + (v.truncated ? '\n\n（已截断，用 query / page_range 继续读）' : ''))
         },
       },
-      execute: wrap('读取论文全文失败', async (args) => {
+      execute: wrap('读取论文全文失败', async (args, exec) => {
         const item = await findItem(String(args.itemKey ?? '').trim().toUpperCase())
         const doc = await documentOf(item, { forceMineru: args.useMineru === true })
+        markRead(exec, item.itemKey)
         const head = { itemKey: item.itemKey, title: item.title, pageCount: doc.pageCount, source: doc.source, ...(doc.approxPages ? { pageNumbersApproximate: true } : {}) }
         if (args.outline) return { ...head, mode: 'outline', outline: Array.isArray(doc.outline) ? doc.outline : [] }
         const query = String(args.query ?? '').trim()
@@ -191,11 +197,12 @@ export function createFulltextTools({ settings, cacheDir, findItem, documentOf }
           ? textOut(`《${v.title}》第 ${v.pagesProcessed.join(', ')} 页里抽到 ${v.figures.length} 张内嵌图：\n` + (v.figures.length === 0 ? '（没有符合条件的内嵌位图）' : v.figures.map((f) => `- 第 ${f.page} 页：${f.width}×${f.height}px（${f.bytes} 字节）`).join('\n')))
           : textOut(`《${v.title}》已渲染 ${v.rendered.length} 页为 PNG（保存在本机插件缓存目录，可直接用看图工具打开）：\n` + v.rendered.map((r) => `- 第 ${r.page} 页 → ${r.path}（${r.width}×${r.height}px）`).join('\n')),
       },
-      execute: wrap('渲染 PDF 图片失败', async (args) => {
+      execute: wrap('渲染 PDF 图片失败', async (args, exec) => {
         const item = await findItem(String(args.itemKey ?? '').trim().toUpperCase())
         const pdfjs = await getPdfjs()
         const bytes = new Uint8Array(await fsp.readFile(item.pdfPath))
         const doc = await pdfjs.getDocument({ data: bytes, useWorkerFetch: false, isEvalSupported: false, useSystemFonts: true }).promise
+        markRead(exec, item.itemKey)
         try {
           const total = doc.numPages
           let lo = 1; let hi = 1

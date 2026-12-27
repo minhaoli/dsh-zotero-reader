@@ -20,7 +20,7 @@ const ITEM_KEY_DOC =
 const pageWord = (approx) => (approx ? '约第 N 页' : '第 N 页')
 
 /** 搜库。 */
-export function searchTool(getLibrary, hooks = {}) {
+export function searchTool(getLibrary) {
   return defineTool({
     name: 'zotero_search_items',
     /**
@@ -30,7 +30,7 @@ export function searchTool(getLibrary, hooks = {}) {
      */
     host: 'independent',
     description:
-      '在「本次搜索」记录层面搜索本机 Zotero 文献库里的论文（标题/摘要/作者/期刊/专题关键词），返回带 itemKey 的条目。'
+      '搜索本机 Zotero 文献库里的论文（标题/摘要/作者/期刊/专题关键词），返回带 itemKey 的条目；搜索命中不会记入「本次已读」。'
       + '用户让你找文献、问「我库里有没有 X」「有哪些讲 Y 的论文」时用它。'
       + '数据来自 Zotero 本地库本身（不是联网搜索），因此只返回用户真正收藏的文献。'
       + `引用结果时把 key 写成 zotero://<itemKey>，用户点一下就能在右侧栏读原文。${ITEM_KEY_DOC}`,
@@ -96,16 +96,6 @@ export function searchTool(getLibrary, hooks = {}) {
       }
       const limit = args.limit ?? 20
       const picked = items.slice(0, limit)
-      /**
-       * 记进本会话的「搜过的文章」清单（右侧栏那个 tab 读它）。
-       *
-       * 会话身份在 `exec.agent.id`，不是 `exec.sessionId` —— 后者不存在
-       * （实测 exec 的字段是 token/callId/rootCallId/name/signal/agent/…，
-       *  `sessionId` 为 undefined）。用错地方会让清单永远记在 undefined 下，
-       * 前端怎么查都是空的。
-       */
-      const sessionId = exec?.sessionId ?? exec?.agent?.id ?? exec?.agent?.session?.id
-      hooks.onHits?.(sessionId, picked.map((item) => item.itemKey))
       return {
         total: items.length,
         items: picked.map((item) => ({
@@ -232,7 +222,7 @@ export function readTool({ findItem, documentOf }) {
 }
 
 /** 带页码依据的问答（检索 + 给模型指令，回答仍由主会话模型生成）。 */
-export function askTool({ findItem, documentOf }) {
+export function askTool({ findItem, documentOf, hooks = {} }) {
   return defineTool({
     name: 'zotero_ask_paper',
     /** 检索本机 PDF 文本；「不绑定目标机器」的理由同 search_zotero_library。 */
@@ -268,9 +258,11 @@ export function askTool({ findItem, documentOf }) {
         return [{ type: 'text', text: `《${value.title}》相关原文：\n\n${body}` }]
       },
     },
-    async execute(args = {}) {
+    async execute(args = {}, exec) {
       const item = await findItem(String(args.itemKey ?? ''))
       const doc = await documentOf(item)
+      const sessionId = exec?.sessionId ?? exec?.agent?.id ?? exec?.agent?.session?.id ?? exec?.agentId ?? ''
+      if (sessionId && item?.itemKey) hooks.onRead?.(sessionId, item.itemKey)
       const hits = searchChunks(doc.chunks, String(args.question ?? ''), args.topK ?? 6)
       return {
         itemKey: item.itemKey,

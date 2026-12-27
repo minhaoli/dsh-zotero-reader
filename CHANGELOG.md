@@ -2,6 +2,15 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 0.2.3 — 适配 DSH 0.4、本次已读检索与提示气泡修复
+
+- 适配 DSH 0.4：`engines.dsh` 兼容范围放宽为 `>=0.2.1 <0.5.0-0`。DSH `0.4.0-rc.1` 已实际加载插件、恢复插件路由并成功调用新工具；现有工具注册、guidance、scoped tools 与客户端 slots 接口继续沿用，未新增 0.4 专属依赖。低版本保留原下界，本轮未逐一实机重跑旧运行时。
+- 原「本次搜索」改为「本次已读」：只有真正读过才记入当前会话，包括在右侧栏打开 PDF，或助手调用 `zotero_get_fulltext`、`zotero_ask_paper`、`zotero_pdf_images`、`zotero_fulltext get`；`zotero_search_items`、`zotero_semantic_search` 的普通搜索命中不再写入。记录按会话隔离并持久化到 `read-items.json` / `read-at.json`，旧版 `searched.json` 搜索命中不迁移为已读；旧版浏览器已打开列表会一次性补交宿主。界面标签、排序字段（阅读时间）、空状态和移除记录说明同步更新。
+- 新增 `zotero_search_read_items`：只搜索或列出当前会话已读文章，支持 `q` 在已读范围内过滤、`limit` 分页，按最近阅读优先返回；不会搜索整个文献库，也不会命中本次对话之外的文章。`zotero_search_items` 与 `zotero_semantic_search` 的说明会引导用户限定已读范围时改用新工具；工具总数从 31 个增至 32 个，README 中英文与数据落盘说明同步更新。
+- 修复设置页问号提示气泡在页面底部被裁切的问题：气泡改为视口固定定位，悬停或键盘聚焦时按触发点计算位置，空间不足时自动翻到上方并左右夹紧；新增底部翻转、右侧夹紧及默认下方定位回归。
+- 许可证由 MIT 调整为 `MIT-NC`（MIT 许可附加非商业使用限制）：禁止商业用途，学术研究、教学和其他非商业用途允许使用；第三方组件仍保留各自许可证，详见 `LICENSE` 与 `THIRD-PARTY-NOTICES.md`。
+- 回归覆盖：`check-tools-read` 84 项、`check-tools-disclosure` 32 项、`check-searched-remove` 20 项、`check-searched-remove-ui`、`check-searched-persist`、`check-settings-ui-migration` 167 项及 `host-e2e` 33 项通过；全套离线检查 56/58 通过，剩余 2 项为既有环境依赖失败。同步修复 `check-semantic-auto` 中固定 50ms 等待导致的偶发超时。
+
 ## 0.2.2 — 按需工具恢复、语义索引后台化与可配置自动更新
 
 - 修复按需披露：已加载工具在宿主重建 agent、插件重载或 DSH 重启后消失——现按会话 ID 将选择保存到插件数据目录的 `tool-disclosure.json`（仅会话 ID 与工具名），在 `agent/created` 和插件启动时恢复，旧 agent 的 scoped 注册仍正常释放，容量上限只淘汰非活跃历史。目录改由真实 guidance 分组渲染，加载后从当前会话的待加载目录隐藏，其他会话不受影响；旧宿主缺少对应能力时退回直接注册。损坏或含无效名称的选择文件会告警并只使用有效部分，不再静默重写原文件。

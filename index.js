@@ -181,15 +181,16 @@ export function apply(ctx, config = {}) {
 function applyInner(ctx, config = {}) {
   const docs = new Map()          // itemKey → 文本层缓存
   /**
-   * 会话 → 该会话搜索命中过的 itemKey（按出现顺序，去重）。
+   * 会话 → 该会话已经阅读过的 itemKey（按首次记录顺序，去重）。
    *
    * 隔离要求：**不同会话互不可见**。key 是归一化后的 sessionId，
-   * 所以 A 对话里搜到的文章不会出现在 B 对话的「本次搜索」里。
-   * 落盘时也保持这个分桶结构（`{ 会话id: [key...] }`），重启后隔离关系不变。
+   * 所以 A 对话里读过的文章不会出现在 B 对话的「本次已读」里。
+   * 只有真正打开阅读器或由助手读取全文/问答/看图才会记入；普通搜索命中不记入。
+   * 旧的 searched.json 只代表搜索命中，不迁移进已读记录。
    */
-  const searched = new Map()
-  /** 会话 → Map(itemKey → 命中时间毫秒)。可能缺失（旧数据 / 旧会话）。 */
-  const searchedAt = new Map()
+  const readItems = new Map()
+  /** 会话 → Map(itemKey → 最近阅读时间毫秒)。 */
+  const readAt = new Map()
   const state = { libraryCache: null, libraryAt: 0 }
 
   // 数据目录：显式配置 > 环境变量 > ~/.dsh-zotero-reader。
@@ -199,10 +200,10 @@ function applyInner(ctx, config = {}) {
     || process.env['DSH_ZOTERO_READER_DATA']
     || path.join(os.homedir(), '.dsh-zotero-reader')
   const cacheDir = path.join(dataDir, 'cache')
-  /** 搜索记录落盘位置：按会话分桶，重启后仍能取回各自的清单。 */
-  const searchedFile = path.join(dataDir, 'searched.json')
-  /** 「本次搜索」每个条目的命中时间：{ sessionId: { key: ms } }，单放一份不破坏 searched.json 的旧格式。 */
-  const searchedAtFile = path.join(dataDir, 'searched-at.json')
+  /** 已读记录落盘位置：按会话分桶，重启后仍能取回各自的清单。 */
+  const readItemsFile = path.join(dataDir, 'read-items.json')
+  /** 「本次已读」每篇的最近阅读时间：{ sessionId: { key: ms } }。 */
+  const readAtFile = path.join(dataDir, 'read-at.json')
 
   /**
    * 宿主侧诊断出口。
@@ -214,22 +215,22 @@ function applyInner(ctx, config = {}) {
 
 
   /**
-   * 启动时读回搜索记录。
+   * 启动时读回已读记录。
    * 读失败（文件不存在 / 内容坏了）就当没有，不要因为一份缓存让插件起不来。
    */
   try {
-    const saved = JSON.parse(fs.readFileSync(searchedFile, 'utf8'))
+    const saved = JSON.parse(fs.readFileSync(readItemsFile, 'utf8'))
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
       for (const [id, list] of Object.entries(saved)) {
         if (Array.isArray(list)) {
-          searched.set(normalizeSessionId(id), list.filter((k) => typeof k === 'string'))
+          readItems.set(normalizeSessionId(id), list.filter((k) => typeof k === 'string'))
         }
       }
     }
   } catch { /* 首次运行没有这个文件，属正常 */ }
-  /** 读回搜索时间；文件不存在或内容坏了就当没有（旧条目会按「无时间」沉底）。 */
+  /** 读回阅读时间；文件不存在或内容坏了就当没有（旧条目会按「无时间」沉底）。 */
   try {
-    const savedAt = JSON.parse(fs.readFileSync(searchedAtFile, 'utf8'))
+    const savedAt = JSON.parse(fs.readFileSync(readAtFile, 'utf8'))
     if (savedAt && typeof savedAt === 'object' && !Array.isArray(savedAt)) {
       for (const [id, map] of Object.entries(savedAt)) {
         if (map && typeof map === 'object' && !Array.isArray(map)) {
@@ -237,7 +238,7 @@ function applyInner(ctx, config = {}) {
           for (const [key, at] of Object.entries(map)) {
             if (typeof at === 'number' && Number.isFinite(at)) inner.set(key, at)
           }
-          if (inner.size > 0) searchedAt.set(normalizeSessionId(id), inner)
+          if (inner.size > 0) readAt.set(normalizeSessionId(id), inner)
         }
       }
     }
@@ -509,58 +510,84 @@ function applyInner(ctx, config = {}) {
   /* ---------------------------------------------------------------- 工具 */
 
   /**
-   * 记下这次搜索命中的文章，供右侧栏「本次搜索」tab 使用。
+   * 记下本次会话真正读过的文章，供「本次已读」tab 与 zotero_search_read_items 使用。
+   * 来源：用户在阅读器打开 PDF（客户端 /read-items/mark），或助手实际调用全文/问答/看图工具。
+   * 普通 zotero_search_items / zotero_semantic_search 的命中不会写入这里。
    *
-   * 会话身份取自 `exec.agent.id`（形如 `session-<uuid>`），见 host/tools.js 里的说明。
-   * 记录落盘到 `~/.dsh-zotero-reader/searched.json`，这样重启 DSH 后清单还在 ——
-   * 用户是把它当「我搜过的文献」用的，跨重启保留才有价值。
-   *
-   * 用「读-改-写」整份文件而不是追加日志：条目量小（几十个 key），
-   * 整份覆盖最不容易出现半行损坏。
+   * 会话身份取自 `exec.agent.id`（形如 `session-<uuid>`）。
+   * 用「读-改-写」整份文件而不是追加日志：条目量小，整份覆盖最不容易出现半行损坏。
    */
-  function recordHits(sessionId, keys) {
+  function recordRead(sessionId, rawKeys, { at = Date.now(), keepExistingTime = false } = {}) {
     const id = normalizeSessionId(sessionId)
-    reportHostDiag({ event: 'host:onHits', rawSessionId: String(sessionId ?? ''), key: id, hits: keys.length })
-    if (!id || keys.length === 0) return
-    const list = searched.get(id) ?? []
-    const atMap = searchedAt.get(id) ?? new Map()
-    const now = Date.now()
+    const keys = [...new Set((Array.isArray(rawKeys) ? rawKeys : [rawKeys])
+      .map((k) => String(k ?? '').trim().toUpperCase())
+      .filter((k) => /^[A-Z0-9]{8}$/.test(k)))]
+    reportHostDiag({ event: 'host:onRead', rawSessionId: String(sessionId ?? ''), key: id, hits: keys.length })
+    if (!id || keys.length === 0) return []
+    const list = readItems.get(id) ?? []
+    const atMap = readAt.get(id) ?? new Map()
+    let changed = false
     for (const key of keys) {
-      if (!list.includes(key)) list.push(key)
-      // 搜索时间：命中即记为本次时间（重新搜到会刷新）；同一批命中共用 now。
-      atMap.set(key, now)
+      if (!list.includes(key)) {
+        list.push(key)
+        atMap.set(key, at)
+        changed = true
+      } else if (!keepExistingTime) {
+        atMap.set(key, at)
+        changed = true
+      } else if (!atMap.has(key)) {
+        atMap.set(key, at)
+        changed = true
+      }
     }
-    searched.set(id, list)
-    searchedAt.set(id, atMap)
-    persistSearched()
+    if (changed || !readItems.has(id)) {
+      readItems.set(id, list)
+      readAt.set(id, atMap)
+      persistReadItems()
+    }
+    return keys
   }
-  /** 迁移来的本地只读工具（zotero_search_items 接管旧 search_zotero_library；zotero_whoami / zotero_get_item / ...），统一 zotero_* 命名。 */
-  const readTools = createReadTools({ settings, cacheDir, hooks: { onHits: recordHits, cloud: { request: cloudRequest, identity: () => resolveCloudIdentity(settings, config.__fetchImpl ? { fetchImpl: config.__fetchImpl } : {}) } } })
+  /** 给 zotero_search_read_items：只返回本会话的已读 key 与时间。 */
+  function readHistoryFor(sessionId) {
+    const id = normalizeSessionId(sessionId)
+    const list = readItems.get(id) ?? []
+    const atMap = readAt.get(id)
+    return list.map((key) => ({ key, readAt: atMap?.get(key) ?? null }))
+  }
+  /** 本地只读工具（zotero_whoami / zotero_search_items / zotero_search_read_items / ...）。 */
+  const readTools = createReadTools({
+    settings, cacheDir,
+    hooks: {
+      readItems: readHistoryFor,
+      library: () => library(),
+      cloud: { request: cloudRequest, identity: () => resolveCloudIdentity(settings, config.__fetchImpl ? { fetchImpl: config.__fetchImpl } : {}) },
+    },
+  })
 
   /**
-   * 把 searched 落盘。写失败不该影响搜索本身（工具已经返回结果了），
-   * 所以只记一条警告，不往外抛。
+   * 把已读记录落盘。写失败不该影响阅读本身，所以只记一条警告，不往外抛。
    */
-  function persistSearched() {
+  function persistReadItems() {
     try {
       fs.mkdirSync(dataDir, { recursive: true })
-      // Map → 普通对象再序列化；顺手把超过 500 条的旧会话裁掉，避免文件无限长
+      // Map → 普通对象再序列化；顺手把旧会话裁掉，避免文件无限长
       const obj = {}
-      for (const [id, list] of searched) obj[id] = list
-      fs.writeFileSync(searchedFile, JSON.stringify(obj, null, 2), 'utf8')
+      for (const [id, list] of readItems) obj[id] = list
+      fs.writeFileSync(readItemsFile, JSON.stringify(obj, null, 2), 'utf8')
       const atObj = {}
-      for (const [id, map] of searchedAt) {
+      for (const [id, map] of readAt) {
         const inner = {}
         for (const [key, at] of map) inner[key] = at
         atObj[id] = inner
       }
-      fs.writeFileSync(searchedAtFile, JSON.stringify(atObj, null, 2), 'utf8')
+      fs.writeFileSync(readAtFile, JSON.stringify(atObj, null, 2), 'utf8')
     } catch (error) {
-      console.warn('[dsh-zotero-reader] 保存搜索记录失败:', error?.message ?? error)
+      console.warn('[dsh-zotero-reader] 保存已读记录失败:', error?.message ?? error)
     }
   }
-  /** 第 2 层：全文缓存 / get_fulltext / pdf_images。 */
-  const fulltextTools = createFulltextTools({ settings, cacheDir, findItem, documentOf })
+  /** 第 2 层：全文缓存 / get_fulltext / pdf_images。实际读到正文时记入本会话已读。 */
+  const readHooks = { onRead: recordRead }
+  const fulltextTools = createFulltextTools({ settings, cacheDir, findItem, documentOf, hooks: readHooks })
   /** 第 3 层（本地优先）：zotero_annotate，复用现有手动批注的本地写入与云端回退。 */
   const annotateTools = createAnnotateTools({ settings, cacheDir, fetchImpl: config.__fetchImpl })
   /** 第 3 层（云端元数据）：create/update/trash/delete/merge、专题与标签、标签审计、附件只读。 */
@@ -572,7 +599,7 @@ function applyInner(ctx, config = {}) {
   const indexJob = createIndexJob()
   const semanticTools = createSemanticTools({ settings, cacheDir, dataDir, fetchImpl: config.__fetchImpl, autoStatus: () => autoUpdater?.status() })
   const externalTools = createExternalTools({ settings, cacheDir, fetchImpl: config.__fetchImpl })
-  const ask = askTool({ findItem, documentOf })
+  const ask = askTool({ findItem, documentOf, hooks: readHooks })
   const allTools = [...readTools, ...fulltextTools, ...annotateTools, ...cloudWriteTools, ...formatTools, ...semanticTools, ...externalTools, ask]
   let disclosureRuntime = null
   if (settings.toolDisclosure === 'on-demand') {
@@ -624,7 +651,7 @@ function applyInner(ctx, config = {}) {
   } catch { /* 没有数据目录就不持久化，只保留内存缓存 */ }
 
   const deps = {
-    findItem, documentOf, library, docs, searched, searchedAt, settings, dataDir, cacheDir, ctx,
+    findItem, documentOf, library, docs, readItems, readAt, settings, dataDir, cacheDir, ctx,
     writeConfig,
     saveConfigWithEnvKeys,
     /**
@@ -644,7 +671,8 @@ function applyInner(ctx, config = {}) {
      * 那里直接写 `persistSearched()` 会 ReferenceError（实测就是这么炸的），
      * 所以必须通过 deps 传进去。
      */
-    persistSearched,
+    recordRead,
+    persistReadItems,
     /**
      * 诊断出口同理：它在 applyInner 闭包里，handleRequest 够不到。
      * 已经有一处路由在用 reportHostDiag（/searched 相关），一并交给 deps。
@@ -1772,19 +1800,17 @@ async function handleRequest(rctx, req, res, deps) {
     }
 
     /**
-     * 本会话被搜索过的文章。
-     *
-     * 「搜索过」的判定放在 host 侧、按会话记：模型调用 search_zotero_library 时
-     * 把命中的 key 追加进该会话的清单。这样右侧栏的「本次搜索」tab 显示的就是
-     * 这次对话真正讨论过的文章，而不是又给一遍整个库。
+     * 本会话已经阅读过的文章（本次已读）。
+     * 只有阅读器实际打开、或全文/问答/看图工具真正读取的条目才会记录，
+     * 普通搜索命中不会进入这份清单。
      */
-    if (sub === '/searched') {
+    if (sub === '/read-items') {
       const sessionId = normalizeSessionId(url.searchParams.get('sessionId'))
-      const keys = deps.searched.get(sessionId) ?? []
+      const keys = deps.readItems.get(sessionId) ?? []
       if (keys.length === 0) return sendJson(res, 200, { items: [] })
       const lib = await deps.library()
       const byKey = new Map(lib.items.map((item) => [item.itemKey, item]))
-      const atByKey = deps.searchedAt?.get(sessionId)
+      const atByKey = deps.readAt?.get(sessionId)
       const items = keys
         .map((key) => byKey.get(key))
         .filter(Boolean)
@@ -1796,70 +1822,65 @@ async function handleRequest(rctx, req, res, deps) {
           publication: item.publication,
           collections: item.collections,
           dateAdded: item.dateAdded ?? '',
-          searchedAt: atByKey?.get(item.itemKey) ?? null,
+          readAt: atByKey?.get(item.itemKey) ?? null,
         }))
       return sendJson(res, 200, { items })
     }
 
     /**
-     * 从「本次搜索」清单里移除指定文献（**只删这份记录，不删 Zotero 库里的文献**）。
-     *
-     * body: `{ sessionId, keys: [...] }`。
-     * 为什么不用 DELETE + query 传 keys：key 可能很多，塞进 URL 会破长度限制，
-     * 而且逗号分隔在 key 含逗号时会拆错。JSON body 更稳。
-     *
-     * 关键：必须 persistSearched() 落盘。只改内存的话，重启后
-     * 被删掉的条目会从 searched.json 里重新加载回来 —— 用户会认为「删除没生效」。
+     * 记入本会话已读。/mark 用于刚打开一篇（刷新阅读时间）；
+     * /sync 用于把旧版本里已经打开过的记录一次性补进宿主（不覆盖已有阅读时间）。
+     * body: { sessionId, keys: [...] }。
      */
-    if (sub === '/searched/remove' && method === 'POST') {
+    if ((sub === '/read-items/mark' || sub === '/read-items/sync') && method === 'POST') {
+      const body = await readJsonBody(req)
+      const sessionId = normalizeSessionId(body.sessionId ?? url.searchParams.get('sessionId'))
+      if (!sessionId) return sendJson(res, 400, { error: '缺少 sessionId' })
+      const rawKeys = Array.isArray(body.keys) ? body.keys : (body.key ? [body.key] : [])
+      const keys = rawKeys.map((k) => String(k ?? '').trim().toUpperCase()).filter((k) => /^[A-Z0-9]{8}$/.test(k))
+      if (keys.length === 0) return sendJson(res, 400, { error: '缺少有效的 itemKey（8 位字母或数字）' })
+      const accepted = deps.recordRead(sessionId, keys, { keepExistingTime: sub === '/read-items/sync' }) ?? []
+      return sendJson(res, 200, { ok: true, sessionId, keys: accepted })
+    }
+
+    /**
+     * 从「本次已读」清单里移除指定记录（只删这份记录，不删 Zotero 文献，也不改变文件内容）。
+     * 必须落盘，否则重启后又会从 read-items.json 恢复。
+     */
+    if (sub === '/read-items/remove' && method === 'POST') {
       const body = await readJsonBody(req)
       const sessionId = normalizeSessionId(body.sessionId ?? url.searchParams.get('sessionId'))
       if (!sessionId) return sendJson(res, 400, { error: '缺少 sessionId' })
 
       const keys = Array.isArray(body.keys) ? body.keys : []
-      const wanted = new Set(keys.map((k) => String(k ?? '').trim()).filter(Boolean))
+      const wanted = new Set(keys.map((k) => String(k ?? '').trim().toUpperCase()).filter(Boolean))
       if (wanted.size === 0) return sendJson(res, 400, { error: '缺少要删除的 keys' })
 
-      const before = deps.searched.get(sessionId) ?? []
+      const before = deps.readItems.get(sessionId) ?? []
       const after = before.filter((k) => !wanted.has(k))
-      // 删光了就整条会话删掉，别留一个空数组在文件里
-      if (after.length === 0) deps.searched.delete(sessionId)
-      else deps.searched.set(sessionId, after)
-      // 搜索时间同步清理（旧数据可能没有这一份，缺失时跳过）
-      const atMap = deps.searchedAt?.get(sessionId)
+      if (after.length === 0) deps.readItems.delete(sessionId)
+      else deps.readItems.set(sessionId, after)
+      const atMap = deps.readAt?.get(sessionId)
       if (atMap) {
         for (const k of [...atMap.keys()]) if (!after.includes(k)) atMap.delete(k)
-        if (atMap.size === 0) deps.searchedAt.delete(sessionId)
+        if (atMap.size === 0) deps.readAt.delete(sessionId)
       }
-
-      // 走 deps：handleRequest 在模块顶层，闭包里的 persistSearched 它看不见
-      deps.persistSearched()
-
+      deps.persistReadItems()
       deps.reportHostDiag({
-        event: 'host:searched-remove',
+        event: 'host:read-remove',
         key: sessionId,
         requested: wanted.size,
         removed: before.length - after.length,
         left: after.length,
       })
-
-      return sendJson(res, 200, {
-        ok: true,
-        // 回传实际删掉的条数：前端据此判断「是不是真的删了什么」
-        removed: before.length - after.length,
-        left: after.length,
-      })
+      return sendJson(res, 200, { ok: true, removed: before.length - after.length, left: after.length })
     }
 
-    if (sub === '/searched/clear' && method === 'POST') {
+    if (sub === '/read-items/clear' && method === 'POST') {
       const sessionId = normalizeSessionId(url.searchParams.get('sessionId'))
-      deps.searched.delete(sessionId)
-      deps.searchedAt?.delete(sessionId)
-      /**
-       * 清空同样要落盘 —— 原先这里只 delete 内存，重启后
-       * searched.json 里那份又会被读回来，「清空」等于没做。
-       */
-      deps.persistSearched()
+      deps.readItems.delete(sessionId)
+      deps.readAt?.delete(sessionId)
+      deps.persistReadItems()
       return sendJson(res, 200, { ok: true })
     }
 

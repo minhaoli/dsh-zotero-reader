@@ -23,9 +23,9 @@
 
 | 功能 | 说明 |
 |---|---|
-| 文献检索工具 | 31 个 `zotero_*` 工具：本地检索、全文与图片、批注、云端元数据写入、导出与引用、语义检索/索引、学术图谱与元数据导入；旧 `search_zotero_library` / `read_zotero_paper` / `ask_zotero_paper` 已迁移，见下文「文献工具」 |
+| 文献检索工具 | 32 个 `zotero_*` 工具：本地检索、本次已读检索、全文与图片、批注、云端元数据写入、导出与引用、语义检索/索引、学术图谱与元数据导入；旧 `search_zotero_library` / `read_zotero_paper` / `ask_zotero_paper` 已迁移，见下文「文献工具」 |
 | 右侧栏阅读器 | pdf.js 渲染，支持缩放、跳页、连续滚动 |
-| 文献库浏览 | 按 Zotero 专题树分组，可搜索、排序、刷新；另有「Zotero PDF」「本次搜索」两个视图 |
+| 文献库浏览 | 按 Zotero 专题树分组，可搜索、排序、刷新；另有「Zotero PDF」「本次已读」两个视图 |
 | 带页码问答 | 片段来自文本层，页码即真实页码；回答里的页码可点击跳转 |
 | 大纲 | 按字号判标题层级（比按行长/词表可靠），一键跳到章节 |
 | 划词动作 | 翻译 / 解释 / 询问 / 高亮 / 下划线 / 便签 |
@@ -36,7 +36,9 @@
 
 ## 界面与使用说明
 
-右侧栏打开「Zotero」标签后，顶部有三个 tab：**全部文献库 / Zotero PDF / 本次搜索**。下面分三块介绍界面上的按钮和控件：文献库、PDF 阅读器工具栏、本次搜索。
+右侧栏打开「Zotero」标签后，顶部有三个 tab：**全部文献库 / Zotero PDF / 本次已读**。下面分三块介绍界面上的按钮和控件：文献库、PDF 阅读器工具栏、本次已读。
+
+> 下面的界面截图拍摄于旧版，第三个标签当时名为「本次搜索」；现在已改为「本次已读」，功能范围也以本文为准。
 
 ### 文献库（全部文献库）
 
@@ -48,7 +50,7 @@
 
 - **全部文献库**：按 Zotero 专题树浏览库中所有带 PDF 的文献；搜索、排序、刷新都在这一栏（本节以下也主要讲这一栏）。
 - **Zotero PDF**：汇总这次会话里打开过的 PDF。点某个标题切换过去，点标题上的 ✕ 关闭该篇；一篇都没打开过时会提示「还没有打开任何 PDF。到「Zotero」栏里点一篇，它就会出现在这里。」
-- **本次搜索**：只看当前对话里 AI 搜到过的文献，见下文「本次搜索」。
+- **本次已读**：只看当前对话里实际读过的文献，见下文「本次已读」。
 
 **搜索框：按关键词筛文献**
 
@@ -139,24 +141,23 @@
 
 ![悬停预览浮窗：在阅读器里把鼠标悬停在指向插图的 PDF 内部链接上，页面旁浮出一个圆角预览窗，里面是该论文中「图 2」的四个象限示意图（A、B、C、D 与 H 标注）；预览窗覆盖在正文之上，可单独滚动查看](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/link-hover-preview.png)
 
-### 本次搜索
+### 本次已读
 
-「本次搜索」回答的是：**这场对话里，AI 帮我搜过并命中的是哪些文献**。只列出当前对话中 AI 调用 Zotero 搜索真正命中过的文章；手动打开过但 AI 没搜到的不会出现。记录按会话隔离，换一个会话就是另一份。
+「本次已读」回答的是：**这场对话里，我实际读过哪些文献**。只列出当前对话中真正读过的文章：在右侧栏打开过 PDF，或 AI 调用 `zotero_get_fulltext` / `zotero_ask_paper` / `zotero_pdf_images` / `zotero_fulltext get` 读过正文的文章。普通搜索（`zotero_search_items`、`zotero_semantic_search`）的命中不会进入这份清单，避免把无关文章混进来。记录按会话隔离，重启后仍在；旧版只记录搜索命中的 `searched.json` 不会迁移为已读。
 
-![本次搜索：顶部三个 tab 中「本次搜索」高亮；工具栏右侧是「移除记录」按钮和排序 ⇅ 图标；下方按行列出这场对话中 AI 搜到过的文献，每行显示标题与作者、年份、期刊](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/session-search.png)
+![本次已读：顶部三个 tab 中本次已读高亮；工具栏右侧是移除记录按钮和排序图标；下方按行列出这场对话中实际读过的文献，每行显示标题与作者、年份、期刊](https://raw.githubusercontent.com/minhaoli/dsh-zotero-reader/main/docs/images/session-search.png)
 
-- **空状态**：如果这次对话还没让 AI 搜过 Zotero 文献，这里显示「这次对话还没搜过 Zotero 文献。让 AI 搜一下，命中的文章会出现在这里。」让 AI 搜一下，命中的文章出现后就会列在这里；点条目即可打开阅读。
-- **排序**：工具栏最右侧是排序图标 `⇅`，紧挨在「移除记录」按钮右边。可按标题 / 作者 / 年份 / 期刊 / 添加时间 / 搜索时间排序，点当前字段切换升序 `↑` / 降序 `↓`，选过后菜单底部有「清除排序」。它和「全部文献库」共用同一套字段与方向选择。**搜索时间**是这篇文献被 AI 在这段对话里搜到、进入本清单的时间；降序时最近搜到的排最前，没有时间戳的旧记录排在最后。
-- **没有搜索框，也没有单独的刷新按钮**：工具栏只有「移除记录」和排序 `⇅`。每次切到「本次搜索」都会重新读取；移除记录后列表也会自动重读，不需要找刷新按钮。
+- **空状态**：如果这次对话还没读过任何 Zotero 文章，这里提示先在右侧打开 PDF，或让 AI 读取全文/问答/看图；点条目即可打开阅读。
+- **排序**：工具栏最右侧是排序图标 `⇅`，紧挨在「移除记录」按钮右边。可按标题 / 作者 / 年份 / 期刊 / 添加时间 / 阅读时间排序，点当前字段切换升序 `↑` / 降序 `↓`，选过后菜单底部有「清除排序」。它和「全部文献库」共用同一套字段与方向选择。**阅读时间**是最近一次真正读这篇文章的时间；降序时最近读过的排最前，没有时间戳的旧记录排在最后。
+- **范围只限本会话、只限已读**：想在对话里按关键词查这批已读文章时，让助手调用 `zotero_search_read_items`（用 `q` 只在已读范围内过滤，`limit` 控制条数）；普通 `zotero_search_items` 仍搜整个文献库，但不会再往这份清单添加任何文章。
 
 **移除记录：只删这份清单，不删 Zotero 里的文献**
 
 1. 点工具栏里的「移除记录」，进入选择模式：每个条目左侧出现复选框，工具栏变成「全选」、移除按钮和「取消」。
 2. 逐条勾选要移除的记录，或点「全选」。选择模式下点整行也是切换勾选，不会顺带打开 PDF。
-3. 点「从本次搜索移除 (N)」确认移除，N 是已勾选的条数；移除中按钮显示「移除中…」，完成后列表自动重新读取。全部移除后会回到空状态；中途点「取消」则退出选择模式、不删任何记录。
+3. 点「从本次已读移除 (N)」确认移除，N 是已勾选的条数；移除中按钮显示「移除中…」，完成后列表自动重新读取。全部移除后会回到空状态；中途点「取消」则退出选择模式、不删任何记录。
 
-> **只从「本次搜索」这份记录里移除，不会删除 Zotero 库里的文献。** 原文条目、PDF 附件、Zotero 里的高亮与批注都原封不动，仍可在「全部文献库」或 Zotero 中正常打开；移除的只是「这场对话搜到过它」这条记录。以后 AI 在对话里再次搜到同一篇，它仍会重新出现在这里。
-
+> **只从「本次已读」这份记录里移除，不会删除 Zotero 库里的文献。** 原文条目、PDF 附件、Zotero 里的高亮与批注都原封不动，仍可在「全部文献库」或 Zotero 中正常打开；移除的只是「这场对话读过它」这条记录。之后重新在阅读器打开或让 AI 再读同一篇，它会再次记入这里。
 ## 安装
 
 插件已发布到 npm，包名 `dsh-zotero-reader`。用 DSH 自带的插件命令安装，把 `web` 换成你实际使用的 profile 名（桌面版通常是 `desktop`）：
@@ -165,7 +166,7 @@
 dsh plugin --profile web add dsh-zotero-reader
 ```
 
-等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.2`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
+等价写法是 `dsh plugin --profile web add dsh-zotero-reader@latest`；想固定版本就写 `dsh-zotero-reader@0.2.3`。命令会把插件和它的依赖（`pdfjs-dist`）装进那个 profile 的 `node_modules`；它只是把参数转发给 pnpm，所以不会自动登记 bundle，还需要把包名加进同一个 profile 的 `package.json`：
 
 ```json
 {
@@ -177,7 +178,7 @@ dsh plugin --profile web add dsh-zotero-reader
 
 升级到新版本：重跑同一条 `dsh plugin ...` 命令即可。也可以直接在 GitHub 上装（`add github:minhaoli/dsh-zotero-reader`），版本跟随 `main`；推荐优先用 npm 命令。
 
-> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.2`。
+> 刚发布不到 24 小时的版本，pnpm 可能仍解析到上一版；要立刻装最新版，请像上面那样显式写 `dsh-zotero-reader@0.2.3`。
 
 ### 从本地目录开发
 
@@ -210,7 +211,7 @@ API key **只存环境变量名**，值放在 `~/.dsh/.env`（DSH 启动时加�
 | 项 | 默认 | 是否必需 | 说明 |
 |---|---|---|---|
 | `zoteroDataDir` | 自动探测 | 通常不用；自动探测失败时必填 | Zotero 数据目录（含 `zotero.sqlite`） |
-| `dataDir` | 空（用 `~/.dsh-zotero-reader`） | 可选 | 插件数据根目录：PDF 解析缓存、搜索记录、批注授权与默认语义索引；一般不用改，修改不会自动迁移旧数据 |
+| `dataDir` | 空（用 `~/.dsh-zotero-reader`） | 可选 | 插件数据根目录：PDF 解析缓存、已读记录、批注授权与默认语义索引；一般不用改，修改不会自动迁移旧数据 |
 | `mineruMode` | `none` | 可选 | 扫描件/公式乱码增强：`none` / `local` / `cloud`，默认关闭 |
 | `mineruLocalUrl` | `http://127.0.0.1:8000` | 仅 `local` 时需要 | 本地 MinerU 服务地址 |
 | `mineruTokenEnv` | `MINERU_API_TOKEN` | 仅 `cloud` 时需要 | MinerU token 的**环境变量名** |
@@ -243,6 +244,7 @@ API key **只存环境变量名**，值放在 `~/.dsh/.env`（DSH 启动时加�
 - 设置：写入当前 profile 的 `cordis.patch.yml`；`~/.dsh-zotero-reader/settings.json` 仅作旧版只读回退（保存一次后会被改名为 `.migrated-*`）
 - 缓存与批注授权：`~/.dsh-zotero-reader/`（`cache/` 等）
 - 按需披露的工具选择：插件数据目录下的 `tool-disclosure.json`，只记录会话 ID 和已加载工具名，不保存对话内容
+- 本次已读：插件数据目录下的 `read-items.json` / `read-at.json`，按会话只记录读过文章的 itemKey 与最近阅读时间，不保存正文内容
 - 不会改动 Zotero 的数据库；写入一律经 Zotero 本地 API，由 Zotero 自己完成索引与同步
 
 ## 开发
@@ -264,11 +266,11 @@ node test/host-e2e.mjs         # 主机侧端到端（需要本机有 Zotero 库
 
 **工具可按需披露。** 在设置页「Zotero 工具权限」勾选「按需披露 Zotero 工具」（或设 `toolDisclosure: on-demand`）。模型最初只看到 `zotero_load_tools`，系统提示目录列出全部可用 Zotero 工具及一句话说明；模型调用加载器后，该工具注册到当前会话的 scoped 上下文，并从本会话的待加载目录隐藏，其他会话不受影响。已加载工具不会重复注册；选择按会话 ID 保存到插件数据目录的 `tool-disclosure.json`（只记录会话 ID 和工具名，不保存对话内容），宿主释放并重建 agent、插件重载或 DSH 重启后自动恢复。旧 agent 的 scoped 注册仍会释放，恢复的是原会话的选择。关闭按需披露后记录保留，重新开启时恢复。保存容量只淘汰未在运行的历史会话，仍存活的会话（即使超过 256 个）不会被逐出。失效名称或无效会话行会告警；读入有损坏的选择文件时只使用有效项、原文件保持不动，不自动重写，当前进程仍可加载工具并记住新选择（不覆盖坏文件，修复或移走后再保存）；普通写入失败同样不阻止加载。默认 `eager` 直接列出全部工具；宿主缺少按需披露所需的 scoped 工具或 guidance 机制时记录警告并安全退回 `eager`，不影响阅读器。
 
-### 工具一览（31 个）
+### 工具一览（32 个）
 
 | 分组 | 工具 | 用途 |
 |---|---|---|
-| 本地只读与库信息（8） | `zotero_whoami` / `zotero_search_items` / `zotero_get_item` / `zotero_list_collections` / `zotero_list_tags` / `zotero_saved_searches` / `zotero_schema` / `zotero_sync` | 读取个人库 SQLite 快照：关键词、类型、精确标签、专题（含子专题）、since、排序、分页；`saved_searches` 的创建/删除走云端并需写权限；`sync` 只映射本地版本；`zotero_schema` 查询 Zotero 条目字段模型 |
+| 本地只读与库信息（9） | `zotero_whoami` / `zotero_search_items` / `zotero_search_read_items` / `zotero_get_item` / `zotero_list_collections` / `zotero_list_tags` / `zotero_saved_searches` / `zotero_schema` / `zotero_sync` | 读取个人库 SQLite 快照：关键词、类型、精确标签、专题（含子专题）、since、排序、分页；`zotero_search_items` 搜整个库且不写已读记录，`zotero_search_read_items` 只查当前会话已读文章（`q` 在已读范围内过滤，`limit` 分页）；`saved_searches` 的创建/删除走云端并需写权限；`sync` 只映射本地版本；`zotero_schema` 查询 Zotero 条目字段模型 |
 | 全文与阅读（4） | `zotero_fulltext` / `zotero_get_fulltext` / `zotero_pdf_images` / `zotero_ask_paper` | Zotero 已抽取文本缓存（get/since 分页）；PDF 文本按 query、page_range、outline 查询；整页渲染 PNG 或列出内嵌图；带页码依据的问答 |
 | 批注（1） | `zotero_annotate` | 添加或删除高亮、下划线、便签；优先 Zotero 10+ 本地 API，仅本地通道不存在时才走云端回退；支持文本转位置或手填 rects；不支持图片批注 |
 | 云端元数据写入（9） | `zotero_create_items` / `zotero_update_item` / `zotero_trash_items` / `zotero_delete_items` / `zotero_merge_items` / `zotero_manage_collections` / `zotero_manage_tags` / `zotero_tag_audit` / `zotero_attachment` | 写入需有写权限的 `ZOTERO_API_KEY`（`tag_audit`、`attachment` 和 list 动作只读）；仅个人库元数据，不上传/下载附件，不占 Zotero 文件存储额度；`delete` 默认关闭并保守拒绝；`merge` 有子项时只预览并拒绝，需在 Zotero 桌面端处理；`attachment` 只列本地元数据 |
@@ -352,6 +354,6 @@ SOFTWARE.
 
 ## License
 
-[MIT](LICENSE)。
+本插件采用 [MIT-NC](LICENSE) 许可证：在 MIT 许可基础上附加非商业使用限制，禁止用于商业目的；学术研究、教学和其他非商业用途允许使用。第三方组件仍遵循各自许可证。
 
 本插件在运行时使用 [pdf.js](https://github.com/mozilla/pdf.js)（Apache-2.0，作为 `pdfjs-dist` 依赖由 npm 安装，不随本仓库分发）。

@@ -103,7 +103,8 @@ export function createSemanticTools({ settings = {}, cacheDir = '', dataDir, fet
     description:
       '按语义检索 Zotero 个人库里的文献与（可选）PDF 正文：把查询用 embedding 模型转向量，在本地语义索引里按余弦相似度取最相关的条目。'
       + 'mode=hybrid（默认，同 auto）同时跑向量与关键词并按 RRF 融合；semantic 只用向量（索引未建、嵌入器/维度不匹配或 embedding 失败时直接报错，不静默退回关键词）；keyword 只用关键词（Zotero 全文索引或标题/摘要匹配）。'
-      + 'hybrid/auto 在语义通道不可用时降级为关键词并在结果里标 degraded 与 note。还没有索引时先调用 zotero_index action:"build"。按条目去重，保留最佳段落与段落来源 passageSource（metadata/fulltext/note/annotation）。不会返回向量本身。',
+      + 'hybrid/auto 在语义通道不可用时降级为关键词并在结果里标 degraded 与 note。还没有索引时先调用 zotero_index action:"build"。按条目去重，保留最佳段落与段落来源 passageSource（metadata/fulltext/note/annotation）。不会返回向量本身。'
+      + '它搜索整个已建索引；如果用户限定「本次搜索 / 本次对话读过的文章」，请改用 zotero_search_read_items。',
     parameters: {
       query: { type: 'string', required: true, description: '要检索的内容（自然语言问题或关键词均可）。' },
       limit: { type: 'integer', description: '最多返回多少条结果，1–50，默认 10。', minimum: 1, maximum: 50, default: 10 },

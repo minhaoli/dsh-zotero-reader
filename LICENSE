@@ -1,4 +1,4 @@
-MIT License
+MIT-NC License (MIT License with Non-Commercial Restriction)
 
 Copyright (c) 2026 minhaoli
 
@@ -9,8 +9,19 @@ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all
+1. The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
+
+2. Non-Commercial Use Only. The Software may not be used, in whole or in part,
+for any commercial purpose. "Commercial purpose" means any use intended for
+commercial advantage or monetary compensation, including without limitation
+selling, licensing, renting, or otherwise monetizing the Software or
+derivative works, or using the Software to provide a paid product or service.
+Academic research, teaching, and other non-commercial use are permitted.
+
+3. Redistribution. Any redistribution of the Software or derivative works must
+be under this same MIT-NC License and must retain this copyright and
+permission notice.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

@@ -101,17 +101,17 @@ window.__ModuleLoader__.load({
       themeSystem: '跟随系统',
       themeSwitchHint: '主题：{{theme}}（点击切换）',
       pdfTab: 'Zotero',
-      guideDesc: '浏览 Zotero 全部文献，或回到本次对话搜过的文章',
+      guideDesc: '浏览 Zotero 全部文献，或回到本次对话读过的文章',
       tabLibrary: '全部文献库',
-      tabSearched: '本次搜索',
-      searchedEmpty: '这次对话还没搜过 Zotero 文献。让 AI 搜一下，命中的文章会出现在这里。',
-      searchedPick: '选中这条搜索记录',
+      tabSearched: '本次已读',
+      searchedEmpty: '这次对话还没读过 Zotero 文献。在右侧打开一篇 PDF，或让 AI 读取全文/问答/看图后，读过的文章会出现在这里。',
+      searchedPick: '选中这条已读记录',
       searchedPickAll: '全选',
-      searchedRemove: '从本次搜索移除 ({{n}})',
+      searchedRemove: '从本次已读移除 ({{n}})',
       searchedRemoving: '移除中…',
-      searchedRemoveHint: '只从「本次搜索」这份记录里移除，Zotero 库里的文献不会删除',
+      searchedRemoveHint: '只从「本次已读」这份记录里移除，Zotero 库里的文献不会删除，也不会改动 PDF 或批注',
       searchedEnterPick: '移除记录',
-      searchedPickNote: '这里移除的只是「本次搜索」的记录，Zotero 库中的文献不受影响。',
+      searchedPickNote: '这里移除的只是「本次已读」的记录，Zotero 库中的文献不受影响；之后重新阅读同一篇会再次记入。',
       cancel: '取消',
       uncategorized: '未分类',
       libStat: '共 {{total}} 篇有 PDF',
@@ -130,10 +130,10 @@ window.__ModuleLoader__.load({
       sortPublication: '期刊',
       sortAsc: '升序',
       sortDesc: '降序',
-      sortHint: '按标题、作者、年份、期刊、添加时间或搜索时间排序',
+      sortHint: '按标题、作者、年份、期刊、添加时间或阅读时间排序',
       sortClear: '清除排序',
       sortAdded: '添加时间',
-      sortSearchedAt: '搜索时间',
+      sortSearchedAt: '阅读时间',
       empty: '让 AI 搜索你的 Zotero 文献，搜到的文章会出现在这里；点一篇即可开始阅读。',
       browse: '浏览文献库',
       searchPlaceholder: '搜索标题、作者、期刊…',
@@ -446,17 +446,17 @@ window.__ModuleLoader__.load({
       themeSystem: 'System',
       themeSwitchHint: 'Theme: {{theme}} (click to switch)',
       pdfTab: 'Paper',
-      guideDesc: 'Browse the whole Zotero library, or return to papers found in this conversation',
+      guideDesc: 'Browse the whole Zotero library, or return to papers read in this conversation',
       tabLibrary: 'Library',
-      tabSearched: 'Found here',
-      searchedEmpty: 'No Zotero papers searched in this conversation yet.',
-      searchedPick: 'Select this search record',
+      tabSearched: 'Read here',
+      searchedEmpty: 'No Zotero papers read in this conversation yet. Open a PDF in the sidebar, or ask the assistant to read a paper’s full text or images; papers you actually read appear here.',
+      searchedPick: 'Select this read record',
       searchedPickAll: 'Select all',
-      searchedRemove: 'Remove from this search ({{n}})',
+      searchedRemove: 'Remove from read list ({{n}})',
       searchedRemoving: 'Removing…',
-      searchedRemoveHint: 'Only removes the record from this search list; papers in your Zotero library are not deleted',
+      searchedRemoveHint: 'Only removes the record from this read list; papers in your Zotero library, PDFs and annotations are not deleted',
       searchedEnterPick: 'Remove records',
-      searchedPickNote: 'Removing here only clears this search record — papers in your Zotero library are untouched.',
+      searchedPickNote: 'Removing here only clears this read record — papers in your Zotero library are untouched. Reading the same paper again will add it back.',
       cancel: 'Cancel',
       uncategorized: 'Uncategorized',
       libStat: '{{total}} papers with PDF',
@@ -475,10 +475,10 @@ window.__ModuleLoader__.load({
       sortPublication: 'Journal',
       sortAsc: 'Ascending',
       sortDesc: 'Descending',
-      sortHint: 'Sort by title, author, year, journal, date added, or search time',
+      sortHint: 'Sort by title, author, year, journal, date added, or read time',
       sortClear: 'Clear sorting',
       sortAdded: 'Date added',
-      sortSearchedAt: 'Search time',
+      sortSearchedAt: 'Read time',
       empty: 'Ask the assistant to search your Zotero library; results appear here. Click one to read.',
       browse: 'Browse library',
       searchPlaceholder: 'Search title, author, journal…',
@@ -1953,7 +1953,7 @@ window.__ModuleLoader__.load({
       .zr-cfg-tip{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:15px;height:15px;margin-left:5px;border:1px solid var(--dsh-border,#4a4a4a);border-radius:50%;font-size:10px;font-weight:600;line-height:1;color:var(--dsh-text-tertiary,#9aa0a6);cursor:help;vertical-align:middle;user-select:none}
       .zr-cfg-tip:hover,.zr-cfg-tip:focus{color:var(--dsh-text-primary,#e6e6e6);border-color:var(--dsh-text-tertiary,#9aa0a6);outline:none}
       .zr-cfg-tip:focus-visible{outline:2px solid var(--dsh-accent,#3d6af2);outline-offset:2px}
-      .zr-cfg-tip-bubble{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:8;width:max-content;max-width:min(320px,calc(100vw - 72px));box-sizing:border-box;padding:8px 10px;border:1px solid var(--dsh-border,#4a4a4a);border-radius:6px;background:var(--dsh-bg-elevated,#2b2b2b);color:var(--dsh-text-primary,#e6e6e6);font-size:12px;font-weight:400;line-height:1.65;text-align:left;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
+      .zr-cfg-tip-bubble{display:none;position:fixed;left:8px;top:8px;z-index:80;width:max-content;max-width:min(320px,calc(100vw - 72px));box-sizing:border-box;padding:8px 10px;border:1px solid var(--dsh-border,#4a4a4a);border-radius:6px;background:var(--dsh-bg-elevated,#2b2b2b);color:var(--dsh-text-primary,#e6e6e6);font-size:12px;font-weight:400;line-height:1.65;text-align:left;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
       .zr-cfg-tip:hover .zr-cfg-tip-bubble,.zr-cfg-tip:focus .zr-cfg-tip-bubble{display:block}
       .zr-cfg-label{display:inline-flex;align-items:center;flex-wrap:wrap;gap:0;min-width:0}
       .zr-cfg-combo{position:relative;display:flex;align-items:center;min-width:0}
@@ -2994,7 +2994,7 @@ window.__ModuleLoader__.load({
     /* ---------------------------------------------------- 文献库列表 */
 
     /** 排序字段：'' = 原始顺序（默认）；除标题/作者/年份/期刊外，还能按「添加时间」与（本次搜索的）「搜索时间」排序。 */
-    const LIB_SORT_FIELDS = ['', 'author', 'year', 'title', 'publication', 'added', 'searchedAt']
+    const LIB_SORT_FIELDS = ['', 'author', 'year', 'title', 'publication', 'added', 'readAt']
     const LIB_SORT_KEY = 'dsh-zotero-reader:sort'
     /** 排序菜单里的字段顺序与文案 key（原始顺序单独作为最后一项）。 */
     const LIB_SORT_MENU = [
@@ -3005,7 +3005,7 @@ window.__ModuleLoader__.load({
       { field: 'added', label: 'sortAdded' },
     ]
     /** 「本次搜索」多一个「搜索时间」：那批条目是 AI 在对话里搜出来的，记了命中时间戳。 */
-    const SEARCHED_SORT_MENU = [...LIB_SORT_MENU, { field: 'searchedAt', label: 'sortSearchedAt' }]
+    const SEARCHED_SORT_MENU = [...LIB_SORT_MENU, { field: 'readAt', label: 'sortSearchedAt' }]
     const LIB_SORT_TEXT_OPTS = { sensitivity: 'base' }
 
     /** 读取上次的排序选择；坏数据 / 隐私模式下回退默认（原始顺序）。 */
@@ -3037,9 +3037,9 @@ window.__ModuleLoader__.load({
         const ms = Date.parse(raw.replace(' ', 'T'))
         return Number.isFinite(ms) ? ms : null
       }
-      if (field === 'searchedAt') {
+      if (field === 'readAt') {
         // 本次搜索：AI 在对话里命中这篇的时间（毫秒时间戳）；旧数据没有就沉底。
-        const ms = Number(item?.searchedAt)
+        const ms = Number(item?.readAt)
         return Number.isFinite(ms) && ms > 0 ? ms : null
       }
       if (field === 'year') {
@@ -3241,9 +3241,9 @@ window.__ModuleLoader__.load({
              *   · sid 与 host 写入时用的 key 不一致 → 说明归一化规则没对齐（记的是 A，查的是 B）
              *   · sid 正确但 items 为空 → 说明 host 侧压根没写进这个会话
              */
-            reportDiag({ event: 'searched:query', rawSessionId: String(sessionId ?? ''), sid })
-            const data = await fetchJson(`${API}/searched?sessionId=${encodeURIComponent(sid)}`)
-            reportDiag({ event: 'searched:result', sid, count: (data.items ?? []).length })
+            reportDiag({ event: 'read-items:query', rawSessionId: String(sessionId ?? ''), sid })
+            const data = await fetchJson(`${API}/read-items?sessionId=${encodeURIComponent(sid)}`)
+            reportDiag({ event: 'read-items:result', sid, count: (data.items ?? []).length })
             let items = data.items ?? []
             if (q) {
               const terms = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
@@ -3314,7 +3314,7 @@ window.__ModuleLoader__.load({
         setRemoving(true)
         setRemoveError(null)
         try {
-          await fetchJson(`${API}/searched/remove`, {
+          await fetchJson(`${API}/read-items/remove`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ sessionId: sid, keys }),
@@ -4002,11 +4002,51 @@ window.__ModuleLoader__.load({
         return { options: EFFORT_FALLBACKS.map((id) => ({ id, name: id })), fallback: true, known: false }
       }
 
-      /** 问号提示：说明默认收起，仅在悬停或键盘聚焦时显示，并作为无障碍说明文本。 */
+      /**
+       * 问号提示：说明默认收起，悬停或键盘聚焦时显示。
+       * 气泡不在滚动容器内按绝对坐标定位，否则页底条目会被 .zr-panel-body 裁切；
+       * 改为 fixed 后按触发点与视口计算，放不下时翻到上方并左右夹紧。
+       */
       const tip = (content) => {
         if (typeof content !== 'string' || !content.trim()) return null
+        const placeBubble = (event) => {
+          const host = event?.currentTarget
+          const bubble = host?.querySelector?.('.zr-cfg-tip-bubble')
+          if (!host || !bubble) return
+          const viewportWidth = Number(document.documentElement?.clientWidth) || Number(window.innerWidth) || 0
+          const viewportHeight = Number(document.documentElement?.clientHeight) || Number(window.innerHeight) || 0
+          if (viewportWidth <= 0 || viewportHeight <= 0) return
+          const previousDisplay = bubble.style.display
+          const previousVisibility = bubble.style.visibility
+          let rect
+          try {
+            bubble.style.display = 'block'
+            bubble.style.visibility = 'hidden'
+            rect = bubble.getBoundingClientRect()
+          } finally {
+            bubble.style.display = previousDisplay
+            bubble.style.visibility = previousVisibility
+          }
+          const bubbleWidth = rect.width || Math.max(0, rect.right - rect.left)
+          const bubbleHeight = rect.height || Math.max(0, rect.bottom - rect.top)
+          const trigger = host.getBoundingClientRect()
+          const edge = 8
+          const gap = 6
+          let left = trigger.left
+          if (left + bubbleWidth > viewportWidth - edge) left = viewportWidth - edge - bubbleWidth
+          if (left < edge) left = edge
+          let top = trigger.bottom + gap
+          if (top + bubbleHeight > viewportHeight - edge) {
+            const above = trigger.top - gap - bubbleHeight
+            top = above >= edge ? above : Math.max(edge, viewportHeight - edge - bubbleHeight)
+          }
+          bubble.style.left = Math.max(edge, Math.round(left)) + 'px'
+          bubble.style.top = Math.max(edge, Math.round(top)) + 'px'
+        }
         return h('span', {
           className: 'zr-cfg-tip', tabIndex: 0, role: 'note', 'aria-label': content,
+          onMouseEnter: placeBubble,
+          onFocus: placeBubble,
           onClick: (e) => { e.preventDefault?.(); e.stopPropagation?.() },
           onKeyDown: (e) => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault?.(); e.stopPropagation?.() }
@@ -14099,6 +14139,33 @@ const placeBox = (el, l, t, wd, ht) => {
       return `dsh-zotero-reader:opened:${openedSid(sessionId) || 'default'}`
     }
 
+    /** 只用于把旧版已经打开过的列表补交宿主一次；之后由 /read-items/mark 持续记录。 */
+    function readSyncFlagKey(sessionId) {
+      return `dsh-zotero-reader:read-synced:${openedSid(sessionId) || 'default'}`
+    }
+
+    /**
+     * 把阅读器打开动作同步给宿主：「本次已读」和 zotero_search_read_items 读的是宿主记录，
+     * 而用户手动打开 PDF 的证据在浏览器里。失败不影响打开或阅读。
+     */
+    function markReadOnHost(sessionId, keys, { sync = false } = {}) {
+      const sid = String(sessionId ?? '').trim() || 'default'
+      const clean = [...new Set((Array.isArray(keys) ? keys : [keys])
+        .map((k) => String(k ?? '').trim().toUpperCase())
+        .filter((k) => /^[A-Z0-9]{8}$/.test(k)))]
+      if (clean.length === 0) return
+      const endpoint = sync ? '/read-items/sync' : '/read-items/mark'
+      fetchJson(`${API}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: sid, keys: clean }),
+      }).then(() => {
+        if (sync) {
+          try { window.localStorage.setItem(readSyncFlagKey(sessionId), '1') } catch { /* 隐私模式下忽略 */ }
+        }
+      }).catch(() => { /* 已读上报失败不打断阅读 */ })
+    }
+
     /**
      * 每篇 PDF 的阅读页码。
      *
@@ -14232,6 +14299,12 @@ const placeBox = (el, l, t, wd, ht) => {
       bucket.active = keys.includes(data?.active) ? data.active : (keys[0] ?? null)
       bucket.titles = (data?.titles && typeof data.titles === 'object') ? data.titles : {}
       openedEmit(sessionId)
+      if (keys.length > 0) {
+        let synced = false
+        try { synced = window.localStorage.getItem(readSyncFlagKey(sessionId)) === '1' } catch { /* 隐私模式下忽略 */ }
+        // 老版本只把已打开列表放在 localStorage；升级后第一次读到它时补给宿主。
+        if (!synced) markReadOnHost(sessionId, keys, { sync: true })
+      }
     }
 
     /**
@@ -14248,6 +14321,7 @@ const placeBox = (el, l, t, wd, ht) => {
       bucket.active = key
       openedPersist(sessionId)
       openedEmit(sessionId)
+      markReadOnHost(sessionId, [key])
     }
 
     function openedActivate(sessionId, itemKey) {

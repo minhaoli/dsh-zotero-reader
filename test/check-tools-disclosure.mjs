@@ -177,11 +177,11 @@ const makeTools = () => [
   const dir = path.join(os.tmpdir(), 'zr-disclosure-host-' + Date.now()); await fsp.mkdir(dir, { recursive: true })
   // 故意让 fake ctx 没有 on/effect：runtime.register 会抛错 -> 应安全回退到 eager 全部注册，而不是让 apply 失败。
   apply(makeHostCtx(), { zoteroDataDir: '', mineruMode: 'none', dataDir: dir, toolDisclosure: 'on-demand' })
-  check('on-demand 接线在运行时异常时安全退回 eager（不拖垮阅读器）', registeredTools.length === 31 && registeredTools.some((t) => t.name === 'zotero_search_items') && !registeredTools.some((t) => t.name === TOOL_LOADER_NAME), 'registered=' + registeredTools.length)
+  check('on-demand 接线在运行时异常时安全退回 eager（不拖垮阅读器）', registeredTools.length === 32 && registeredTools.some((t) => t.name === 'zotero_search_items') && !registeredTools.some((t) => t.name === TOOL_LOADER_NAME), 'registered=' + registeredTools.length)
   registeredTools.length = 0
-  // 默认 eager 仍注册全部 31 个工具，不含加载器
+  // 默认 eager 仍注册全部 32 个工具，不含加载器
   apply(makeHostCtx(), { zoteroDataDir: '', mineruMode: 'none', dataDir: dir })
-  check('默认 eager：apply 注册全部 31 个工具且无加载器', registeredTools.length === 31 && !registeredTools.some((t) => t.name === TOOL_LOADER_NAME))
+  check('默认 eager：apply 注册全部 32 个工具且无加载器', registeredTools.length === 32 && !registeredTools.some((t) => t.name === TOOL_LOADER_NAME))
   await fsp.rm(dir, { recursive: true, force: true })
 }
 
